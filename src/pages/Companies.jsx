@@ -1836,7 +1836,7 @@ const Companies = () => {
       <i className='bi bi-bar-chart-line display-5 text-info mb-3'></i>
       <h3 className='h5 text-info'>Branch Performance</h3>
       <p className='display-6 fw-bold text-info'>
-        {reportData ? `₹${reportData.revenueSummary[0]?.revenue?.toLocaleString('en-IN') || '0'}` : '—'}
+        {reportData ? `₹${reportData.revenueSummary?.[0]?.revenue?.toLocaleString('en-IN') || '0'}` : '—'}
       </p>
       {selectedCompany && selectedBranch && (
         <Link
