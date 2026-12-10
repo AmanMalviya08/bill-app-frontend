@@ -6,9 +6,9 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'https://bill-app-backend-1.onrender.com', // your local backend
+        target: 'https://api.genz.genz24.online',
         changeOrigin: true,
-        secure: false,
+        secure: true,
       },
     },
   },
