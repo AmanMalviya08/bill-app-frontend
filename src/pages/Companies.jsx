@@ -1,14 +1,42 @@
 /** @format */
 
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import * as XLSX from "xlsx";
+import { Link, useSearchParams } from "react-router-dom";
 import axios from "axios";
-import "./Companies.css";
-// import { report } from "../../../backend/routes/reportsRoutes";
+import { toast } from "react-toastify";
+import {
+  Building2,
+  GitBranch,
+  Tag,
+  Package,
+  Plus,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Trash2,
+  Users,
+  FileText,
+  BarChart3,
+  PlusCircle,
+  Mail,
+  Phone,
+  CheckCircle2,
+} from "lucide-react";
+import {
+  Button,
+  Card,
+  StatCard,
+  Badge,
+  Modal,
+  ConfirmModal,
+  FormInput,
+  EmptyState,
+  ActionMenu,
+} from "../components/ui";
 
 const Companies = () => {
-  // State for companies, branches, and products
+  const [searchParams] = useSearchParams();
   const [companies, setCompanies] = useState([]);
   const [branches, setBranches] = useState([]);
   const [selectedCompany, setSelectedCompany] = useState(null);
@@ -16,6 +44,21 @@ const Companies = () => {
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [selectedSubcategory, setSelectedSubcategory] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Mobile single-level drill-down state
+  const [mobileLevel, setMobileLevel] = useState("companies");
+
+  // Search states
+  const [companySearch, setCompanySearch] = useState(searchParams.get("q") || "");
+  const [branchSearch, setBranchSearch] = useState("");
+  const [categorySearch, setCategorySearch] = useState("");
+  const [productSearch, setProductSearch] = useState("");
+
+  useEffect(() => {
+    const q = searchParams.get("q");
+    if (q !== null) setCompanySearch(q);
+  }, [searchParams]);
 
   // Modal states
   const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
@@ -23,48 +66,19 @@ const Companies = () => {
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isSubcategoryModalOpen, setIsSubcategoryModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
+  const [formErrors, setFormErrors] = useState({});
+
+  // Delete confirmation modal state
+  const [confirmState, setConfirmState] = useState({
+    show: false,
+    title: "",
+    message: "",
+    onConfirm: null,
+  });
+
+  // Related summary data
   const [companyClients, setCompanyClients] = useState([]);
-
-  // report
-
   const [reportData, setReportData] = useState(null);
-
-  // Import modal state
-  // const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [importType, setImportType] = useState(""); // 'category' or 'subcategory'
-  const [importFile, setImportFile] = useState(null);
-  // const [importProgress, setImportProgress] = useState(0);
-  // const [importStatus, setImportStatus] = useState(""); // 'uploading', 'processing', 'success', 'error'
-
-
-
-
-
-
-  // report
-
-  useEffect(() => {
-  if (selectedCompany && selectedBranch) {
-    const fetchReportData = async () => {
-      try {
-        const { data } = await axios.get(
-          `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/report`
-        );
-        setReportData(data);
-      } catch (error) {
-        console.error("Error fetching report data:", error);
-        addNotification("Failed to load report data", "danger");
-      }
-    };
-
-    fetchReportData();
-  }
-}, [selectedCompany, selectedBranch]);
-
-
-
-
-
 
   // Form data states
   const [formData, setFormData] = useState({
@@ -97,67 +111,123 @@ const Companies = () => {
     gst: 0,
   });
 
-  // Notification state
-  const [notifications, setNotifications] = useState([]);
-
-  // Fetch companies on component mount
+  // Fetch companies on mount
   useEffect(() => {
     const fetchCompanies = async () => {
       try {
+        setIsLoading(true);
         const { data } = await axios.get("/api/companies");
         setCompanies(data);
       } catch (error) {
         console.error("Error fetching companies:", error);
-        addNotification("Failed to load companies", "danger");
+        toast.error("Failed to load companies");
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchCompanies();
+  }, []);
+
+  // Fetch branches & clients when company changes
+  useEffect(() => {
+    if (!selectedCompany) {
+      setBranches([]);
+      setCompanyClients([]);
+      return;
+    }
+
+    const fetchBranches = async () => {
+      try {
+        setIsLoading(true);
+        const { data } = await axios.get(
+          `/api/companies/${selectedCompany._id}/branches`
+        );
+        setBranches(data);
+        setSelectedBranch(null);
+        setSelectedCategory(null);
+        setSelectedSubcategory(null);
+      } catch (error) {
+        console.error("Error fetching branches:", error);
+        toast.error("Failed to load branches");
       } finally {
         setIsLoading(false);
       }
     };
 
-    fetchCompanies();
-  }, []);
+    const fetchClients = async () => {
+      try {
+        const { data } = await axios.get(
+          `/api/companies/${selectedCompany._id}/clients`
+        );
+        setCompanyClients(data);
+      } catch (error) {
+        console.error("Error fetching clients:", error);
+        toast.error("Failed to load clients");
+      }
+    };
 
-  // Fetch branches when a company is selected
-  useEffect(() => {
-    if (selectedCompany) {
-      const fetchBranches = async () => {
-        try {
-          setIsLoading(true);
-          const { data } = await axios.get(
-            `/api/companies/${selectedCompany._id}/branches`
-          );
-          setBranches(data);
-          setSelectedBranch(null);
-          setSelectedCategory(null);
-          setSelectedSubcategory(null);
-        } catch (error) {
-          console.error("Error fetching branches:", error);
-          addNotification("Failed to load branches", "danger");
-        } finally {
-          setIsLoading(false);
-        }
-      };
-
-      fetchBranches();
-    }
+    fetchBranches();
+    fetchClients();
   }, [selectedCompany]);
 
-  // Fetch products when a branch is selected
+  // Fetch branch report when branch changes
+  useEffect(() => {
+    if (!selectedCompany || !selectedBranch) {
+      setReportData(null);
+      return;
+    }
 
-  // Add notification function
-  const addNotification = (message, type = "success") => {
-    const id = Date.now();
-    setNotifications((prev) => [...prev, { id, message, type }]);
+    const fetchReportData = async () => {
+      try {
+        const { data } = await axios.get(
+          `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/report`
+        );
+        setReportData(data);
+      } catch (error) {
+        console.error("Error fetching report data:", error);
+        toast.error("Failed to load report data");
+      }
+    };
 
-    setTimeout(() => {
-      setNotifications((prev) => prev.filter((n) => n.id !== id));
-    }, 5000);
+    fetchReportData();
+  }, [selectedCompany, selectedBranch]);
+
+  const closeConfirm = () =>
+    setConfirmState({ show: false, title: "", message: "", onConfirm: null });
+
+  // Selection handlers (also advance mobile drill-down and sync active IDs)
+  const handleSelectCompany = (company) => {
+    setSelectedCompany(company);
+    if (company?._id) localStorage.setItem("activeCompanyId", company._id);
+    localStorage.removeItem("activeBranchId");
+    setMobileLevel("branches");
   };
 
-  // Company CRUD operations
+  const handleSelectBranch = (branch) => {
+    setSelectedBranch(branch);
+    if (branch?._id) localStorage.setItem("activeBranchId", branch._id);
+    setSelectedCategory(null);
+    setSelectedSubcategory(null);
+    setMobileLevel("categories");
+  };
+
+  const handleSelectCategory = (category) => {
+    setSelectedCategory(category);
+    setSelectedSubcategory(null);
+    setMobileLevel("products");
+  };
+
+  const handleMobileBack = () => {
+    if (mobileLevel === "products") setMobileLevel("categories");
+    else if (mobileLevel === "categories") setMobileLevel("branches");
+    else if (mobileLevel === "branches") setMobileLevel("companies");
+  };
+
+  // Company CRUD
   const openCompanyModal = (company = null) => {
+    setFormErrors({});
     if (company) {
-      setFormData(company);
+      setFormData({ ...company, backgroundPhoto: null });
       setIsEditing(true);
     } else {
       setFormData({
@@ -176,9 +246,13 @@ const Companies = () => {
 
   const handleCompanySubmit = async (e) => {
     e.preventDefault();
-    try {
-      setIsLoading(true);
+    if (!formData.name.trim()) {
+      setFormErrors({ name: "Company name is required" });
+      return;
+    }
 
+    try {
+      setIsSubmitting(true);
       const formDataToSend = new FormData();
       for (const key in formData) {
         if (formData[key] !== null && formData[key] !== undefined) {
@@ -188,58 +262,60 @@ const Companies = () => {
 
       if (isEditing) {
         await axios.put(`/api/companies/${formData._id}`, formDataToSend);
-        setCompanies(
-          companies.map((c) => (c._id === formData._id ? formData : c))
+        setCompanies((prev) =>
+          prev.map((c) => (c._id === formData._id ? { ...c, ...formData } : c))
         );
-        addNotification("Company updated successfully!");
+        if (selectedCompany?._id === formData._id) {
+          setSelectedCompany((prev) => ({ ...prev, ...formData }));
+        }
+        toast.success("Company updated successfully!");
       } else {
         const { data } = await axios.post("/api/companies", formDataToSend);
-        setCompanies([...companies, data]);
-        addNotification("Company created successfully!");
+        setCompanies((prev) => [...prev, data]);
+        toast.success("Company created successfully!");
       }
-
       setIsCompanyModalOpen(false);
     } catch (error) {
       console.error("Error saving company:", error);
-      addNotification(
-        `Failed to ${isEditing ? "update" : "create"} company`,
-        "danger"
-      );
+      toast.error(`Failed to ${isEditing ? "update" : "create"} company`);
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  const deleteCompany = async (id) => {
-    if (
-      !window.confirm(
-        "Are you sure you want to delete this company? This will delete all associated branches and products."
-      )
-    ) {
-      return;
-    }
-
-    try {
-      setIsLoading(true);
-      await axios.delete(`/api/companies/${id}`);
-      setCompanies(companies.filter((company) => company._id !== id));
-      addNotification("Company deleted successfully!");
-
-      if (selectedCompany?._id === id) {
-        setSelectedCompany(null);
-        setBranches([]);
-        setProducts([]);
-      }
-    } catch (error) {
-      console.error("Error deleting company:", error);
-      addNotification("Failed to delete company", "danger");
-    } finally {
-      setIsLoading(false);
-    }
+  const confirmDeleteCompany = (company) => {
+    setConfirmState({
+      show: true,
+      title: "Delete Company",
+      message: `Are you sure you want to delete "${company.name}"? This will delete all associated branches, categories, and products.`,
+      onConfirm: async () => {
+        try {
+          setIsSubmitting(true);
+          await axios.delete(`/api/companies/${company._id}`);
+          setCompanies((prev) => prev.filter((c) => c._id !== company._id));
+          if (selectedCompany?._id === company._id) {
+            setSelectedCompany(null);
+            setSelectedBranch(null);
+            setSelectedCategory(null);
+            setSelectedSubcategory(null);
+            setBranches([]);
+            setMobileLevel("companies");
+          }
+          toast.success("Company deleted successfully!");
+          closeConfirm();
+        } catch (error) {
+          console.error("Error deleting company:", error);
+          toast.error("Failed to delete company");
+        } finally {
+          setIsSubmitting(false);
+        }
+      },
+    });
   };
 
-  // Branch CRUD operations
+  // Branch CRUD
   const openBranchModal = (branch = null) => {
+    setFormErrors({});
     if (branch) {
       setBranchFormData(branch);
       setIsEditing(true);
@@ -257,83 +333,80 @@ const Companies = () => {
 
   const handleBranchSubmit = async (e) => {
     e.preventDefault();
-    setIsLoading(true);
+    if (!branchFormData.name.trim()) {
+      setFormErrors({ name: "Branch name is required" });
+      return;
+    }
 
     try {
+      setIsSubmitting(true);
       if (isEditing) {
         const { data } = await axios.put(
           `/api/companies/${selectedCompany._id}/branches/${branchFormData._id}`,
           branchFormData
         );
         setBranches((prev) =>
-          prev.map((branch) =>
-            branch._id === branchFormData._id ? data : branch
-          )
+          prev.map((b) => (b._id === branchFormData._id ? data : b))
         );
         if (selectedBranch?._id === branchFormData._id) {
           setSelectedBranch(data);
         }
-        addNotification("Branch updated successfully!");
+        toast.success("Branch updated successfully!");
       } else {
         const { data } = await axios.post(
           `/api/companies/${selectedCompany._id}/branches`,
           branchFormData
         );
         setBranches((prev) => [...prev, data]);
-        addNotification("Branch created successfully!");
+        toast.success("Branch created successfully!");
       }
-
       setIsBranchModalOpen(false);
     } catch (error) {
       console.error("Error saving branch:", error);
-      addNotification(
-        `Failed to ${isEditing ? "update" : "create"} branch`,
-        "danger"
-      );
+      toast.error(`Failed to ${isEditing ? "update" : "create"} branch`);
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  const deleteBranch = async (id) => {
-    if (
-      !window.confirm(
-        "Are you sure you want to delete this branch? This will delete all associated categories and products."
-      )
-    ) {
-      return;
-    }
-
-    try {
-      setIsLoading(true);
-      await axios.delete(
-        `/api/companies/${selectedCompany._id}/branches/${id}`
-      );
-      setBranches(branches.filter((branch) => branch._id !== id));
-      addNotification("Branch deleted successfully!");
-
-      if (selectedBranch?._id === id) {
-        setSelectedBranch(null);
-        setSelectedCategory(null);
-      }
-    } catch (error) {
-      console.error("Error deleting branch:", error);
-      addNotification("Failed to delete branch", "danger");
-    } finally {
-      setIsLoading(false);
-    }
+  const confirmDeleteBranch = (branch) => {
+    setConfirmState({
+      show: true,
+      title: "Delete Branch",
+      message: `Are you sure you want to delete "${branch.name}"? This will delete all associated categories and products.`,
+      onConfirm: async () => {
+        try {
+          setIsSubmitting(true);
+          await axios.delete(
+            `/api/companies/${selectedCompany._id}/branches/${branch._id}`
+          );
+          setBranches((prev) => prev.filter((b) => b._id !== branch._id));
+          if (selectedBranch?._id === branch._id) {
+            setSelectedBranch(null);
+            setSelectedCategory(null);
+            setSelectedSubcategory(null);
+            setMobileLevel("branches");
+          }
+          toast.success("Branch deleted successfully!");
+          closeConfirm();
+        } catch (error) {
+          console.error("Error deleting branch:", error);
+          toast.error("Failed to delete branch");
+        } finally {
+          setIsSubmitting(false);
+        }
+      },
+    });
   };
 
-  // Category CRUD operations
+  // Category CRUD
   const openCategoryModal = (category = null) => {
+    setFormErrors({});
     if (category) {
       setCategoryFormData(category);
       setIsEditing(true);
     } else {
-      setCategoryFormData({
-        name: "",
-        description: "",
-      });
+      setCategoryFormData({ name: "", description: "" });
       setIsEditing(false);
     }
     setIsCategoryModalOpen(true);
@@ -341,85 +414,80 @@ const Companies = () => {
 
   const handleCategorySubmit = async (e) => {
     e.preventDefault();
-    setIsLoading(true);
+    if (!categoryFormData.name.trim()) {
+      setFormErrors({ name: "Category name is required" });
+      return;
+    }
 
     try {
+      setIsSubmitting(true);
       if (isEditing) {
         const { data } = await axios.put(
           `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/categories/${categoryFormData._id}`,
           categoryFormData
         );
         setBranches((prev) =>
-          prev.map((branch) =>
-            branch._id === selectedBranch._id ? data : branch
-          )
+          prev.map((b) => (b._id === selectedBranch._id ? data : b))
         );
         setSelectedBranch(data);
-        addNotification("Category updated successfully!");
+        toast.success("Category updated successfully!");
       } else {
         const { data } = await axios.post(
           `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/categories`,
           categoryFormData
         );
         setBranches((prev) =>
-          prev.map((branch) =>
-            branch._id === selectedBranch._id ? data : branch
-          )
+          prev.map((b) => (b._id === selectedBranch._id ? data : b))
         );
         setSelectedBranch(data);
-        addNotification("Category created successfully!");
+        toast.success("Category created successfully!");
       }
-
       setIsCategoryModalOpen(false);
     } catch (error) {
       console.error("Error saving category:", error);
-      addNotification(
-        `Failed to ${isEditing ? "update" : "create"} category`,
-        "danger"
-      );
+      toast.error(`Failed to ${isEditing ? "update" : "create"} category`);
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  const deleteCategory = async (categoryId) => {
-    if (
-      !window.confirm(
-        "Are you sure you want to delete this category? This will delete all associated subcategories."
-      )
-    ) {
-      return;
-    }
-
-    try {
-      setIsLoading(true);
-      await axios.delete(
-        `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/categories/${categoryId}`
-      );
-
-      // Refresh the branch data
-      const { data } = await axios.get(
-        `/api/companies/${selectedCompany._id}/branches`
-      );
-      setBranches(data);
-      const updatedBranch = data.find((b) => b._id === selectedBranch._id);
-      setSelectedBranch(updatedBranch);
-
-      if (selectedCategory?._id === categoryId) {
-        setSelectedCategory(null);
-      }
-
-      addNotification("Category deleted successfully!");
-    } catch (error) {
-      console.error("Error deleting category:", error);
-      addNotification("Failed to delete category", "danger");
-    } finally {
-      setIsLoading(false);
-    }
+  const confirmDeleteCategory = (category) => {
+    setConfirmState({
+      show: true,
+      title: "Delete Category",
+      message: `Are you sure you want to delete "${category.name}"? This will delete all associated products.`,
+      onConfirm: async () => {
+        try {
+          setIsSubmitting(true);
+          await axios.delete(
+            `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/categories/${category._id}`
+          );
+          const { data } = await axios.get(
+            `/api/companies/${selectedCompany._id}/branches`
+          );
+          setBranches(data);
+          const updatedBranch = data.find((b) => b._id === selectedBranch._id);
+          setSelectedBranch(updatedBranch || null);
+          if (selectedCategory?._id === category._id) {
+            setSelectedCategory(null);
+            setSelectedSubcategory(null);
+            setMobileLevel("categories");
+          }
+          toast.success("Category deleted successfully!");
+          closeConfirm();
+        } catch (error) {
+          console.error("Error deleting category:", error);
+          toast.error("Failed to delete category");
+        } finally {
+          setIsSubmitting(false);
+        }
+      },
+    });
   };
 
-  // Subcategory CRUD operations
+  // Product (Subcategory) CRUD
   const openSubcategoryModal = (subcategory = null) => {
+    setFormErrors({});
     if (subcategory) {
       setSubcategoryFormData(subcategory);
       setIsEditing(true);
@@ -438,91 +506,91 @@ const Companies = () => {
 
   const handleSubcategorySubmit = async (e) => {
     e.preventDefault();
-    setIsLoading(true);
+    if (!subcategoryFormData.name.trim()) {
+      setFormErrors({ name: "Product name is required" });
+      return;
+    }
 
     try {
+      setIsSubmitting(true);
       if (isEditing) {
         const { data } = await axios.put(
           `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/categories/${selectedCategory._id}/subcategories/${subcategoryFormData._id}`,
           subcategoryFormData
         );
         setBranches((prev) =>
-          prev.map((branch) =>
-            branch._id === selectedBranch._id ? data : branch
-          )
+          prev.map((b) => (b._id === selectedBranch._id ? data : b))
         );
         setSelectedBranch(data);
-        const updatedCategory = data.categories.find(
-          (c) => c._id === selectedCategory._id
+        setSelectedCategory(
+          data.categories.find((c) => c._id === selectedCategory._id) || null
         );
-        setSelectedCategory(updatedCategory);
-        addNotification("Subcategory updated successfully!");
+        toast.success("Product updated successfully!");
       } else {
         const { data } = await axios.post(
           `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/categories/${selectedCategory._id}/subcategories`,
           subcategoryFormData
         );
         setBranches((prev) =>
-          prev.map((branch) =>
-            branch._id === selectedBranch._id ? data : branch
-          )
+          prev.map((b) => (b._id === selectedBranch._id ? data : b))
         );
         setSelectedBranch(data);
-        const updatedCategory = data.categories.find(
-          (c) => c._id === selectedCategory._id
+        setSelectedCategory(
+          data.categories.find((c) => c._id === selectedCategory._id) || null
         );
-        setSelectedCategory(updatedCategory);
-        addNotification("Subcategory created successfully!");
+        toast.success("Product created successfully!");
       }
-
       setIsSubcategoryModalOpen(false);
     } catch (error) {
-      console.error("Error saving subcategory:", error);
-      addNotification(
-        `Failed to ${isEditing ? "update" : "create"} subcategory`,
-        "danger"
-      );
+      console.error("Error saving product:", error);
+      toast.error(`Failed to ${isEditing ? "update" : "create"} product`);
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  const deleteSubcategory = async (subcategoryId) => {
-    if (!window.confirm("Are you sure you want to delete this subcategory?")) {
-      return;
-    }
-
-    try {
-      setIsLoading(true);
-      await axios.delete(
-        `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/categories/${selectedCategory._id}/subcategories/${subcategoryId}`
-      );
-
-      // Refresh the branch data
-      const { data } = await axios.get(
-        `/api/companies/${selectedCompany._id}/branches`
-      );
-      setBranches(data);
-      const updatedBranch = data.find((b) => b._id === selectedBranch._id);
-      setSelectedBranch(updatedBranch);
-      const updatedCategory = updatedBranch.categories.find(
-        (c) => c._id === selectedCategory._id
-      );
-      setSelectedCategory(updatedCategory);
-
-      addNotification("Subcategory deleted successfully!");
-    } catch (error) {
-      console.error("Error deleting subcategory:", error);
-      addNotification("Failed to delete subcategory", "danger");
-    } finally {
-      setIsLoading(false);
-    }
+  const confirmDeleteSubcategory = (subcategory) => {
+    setConfirmState({
+      show: true,
+      title: "Delete Product",
+      message: `Are you sure you want to delete "${subcategory.name}"?`,
+      onConfirm: async () => {
+        try {
+          setIsSubmitting(true);
+          await axios.delete(
+            `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/categories/${selectedCategory._id}/subcategories/${subcategory._id}`
+          );
+          const { data } = await axios.get(
+            `/api/companies/${selectedCompany._id}/branches`
+          );
+          setBranches(data);
+          const updatedBranch = data.find((b) => b._id === selectedBranch._id);
+          setSelectedBranch(updatedBranch || null);
+          setSelectedCategory(
+            updatedBranch?.categories.find(
+              (c) => c._id === selectedCategory._id
+            ) || null
+          );
+          if (selectedSubcategory?._id === subcategory._id) {
+            setSelectedSubcategory(null);
+          }
+          toast.success("Product deleted successfully!");
+          closeConfirm();
+        } catch (error) {
+          console.error("Error deleting product:", error);
+          toast.error("Failed to delete product");
+        } finally {
+          setIsSubmitting(false);
+        }
+      },
+    });
   };
 
-  // Input change handlers
+  // Input handlers
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
+    if (formErrors[name]) setFormErrors((prev) => ({ ...prev, [name]: "" }));
   };
 
   const handleBranchInputChange = (e) => {
@@ -531,11 +599,13 @@ const Companies = () => {
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
+    if (formErrors[name]) setFormErrors((prev) => ({ ...prev, [name]: "" }));
   };
 
   const handleCategoryInputChange = (e) => {
     const { name, value } = e.target;
     setCategoryFormData((prev) => ({ ...prev, [name]: value }));
+    if (formErrors[name]) setFormErrors((prev) => ({ ...prev, [name]: "" }));
   };
 
   const handleSubcategoryInputChange = (e) => {
@@ -547,1364 +617,988 @@ const Companies = () => {
           ? parseFloat(value) || 0
           : value,
     }));
+    if (formErrors[name]) setFormErrors((prev) => ({ ...prev, [name]: "" }));
   };
 
-  const handleFileChange = (e) => {
-    setFormData((prev) => ({ ...prev, backgroundPhoto: e.target.files[0] }));
-  };
-
-  // Function for handling Excel import
-  const handleImportSubmit = async (e) => {
-    e.preventDefault();
-    if (!importFile || !importType) return;
-
-    setImportStatus("uploading");
-    setImportProgress(0);
-
-    try {
-      const formData = new FormData();
-      formData.append("file", importFile);
-
-      let endpoint = "";
-      if (importType === "category") {
-        endpoint = `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/categories/import`;
-      } else if (importType === "subcategory") {
-        endpoint = `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}/categories/${selectedCategory._id}/subcategories/import`;
-      }
-
-      const config = {
-        onUploadProgress: (progressEvent) => {
-          const percentCompleted = Math.round(
-            (progressEvent.loaded * 100) / progressEvent.total
-          );
-          setImportProgress(percentCompleted);
-        },
-      };
-
-      setImportStatus("processing");
-      const { data } = await axios.post(endpoint, formData, config);
-
-      // Refresh the data after successful import
-      const { data: branchData } = await axios.get(
-        `/api/companies/${selectedCompany._id}/branches/${selectedBranch._id}`
-      );
-      setSelectedBranch(branchData);
-
-      if (importType === "subcategory") {
-        const updatedCategory = branchData.categories.find(
-          (c) => c._id === selectedCategory._id
-        );
-        setSelectedCategory(updatedCategory);
-      }
-
-      setImportStatus("success");
-      addNotification(
-        `${
-          importType === "category" ? "Categories" : "Subcategories"
-        } imported successfully!`
-      );
-      setTimeout(() => {
-        setIsImportModalOpen(false);
-        setImportStatus("");
-        setImportProgress(0);
-      }, 1500);
-    } catch (error) {
-      console.error("Import error:", error);
-      setImportStatus("error");
-      addNotification(
-        `Failed to import ${
-          importType === "category" ? "categories" : "subcategories"
-        }`,
-        "danger"
-      );
-    }
-  };
-
-  // Function to open import modal
-  const openImportModal = (type) => {
-    if (type === "category" && !selectedBranch) {
-      addNotification("Please select a branch first", "warning");
-      return;
-    }
-    if (type === "subcategory" && !selectedCategory) {
-      addNotification("Please select a category first", "warning");
-      return;
-    }
-
-    setImportType(type);
-    setIsImportModalOpen(true);
-    setImportFile(null);
-    setImportStatus("");
-    setImportProgress(0);
-  };
-
-  // Add this useEffect to fetch clients when company is selected
-  useEffect(() => {
-    if (selectedCompany) {
-      const fetchClients = async () => {
-        try {
-          const { data } = await axios.get(
-            `/api/companies/${selectedCompany._id}/clients`
-          );
-          setCompanyClients(data);
-        } catch (error) {
-          console.error("Error fetching clients:", error);
-          addNotification("Failed to load clients", "danger");
-        }
-      };
-
-      fetchClients();
-    }
-  }, [selectedCompany]);
-
-  // Helper function to calculate final price
   const calculateFinalPrice = (price, discount, gst) => {
     const priceNum = parseFloat(price) || 0;
     const discountNum = parseFloat(discount) || 0;
     const gstNum = parseFloat(gst) || 0;
-
-    const discountedPrice = priceNum - (priceNum * discountNum) / 100;
-    const finalPrice = discountedPrice + (discountedPrice * gstNum) / 100;
-
-    return finalPrice.toFixed(2);
+    const discounted = priceNum - (priceNum * discountNum) / 100;
+    return (discounted + (discounted * gstNum) / 100).toFixed(2);
   };
 
+  // Filtered lists
+  const filteredCompanies = companies.filter((c) =>
+    `${c.name} ${c.ownerName || ""} ${c.gstNumber || ""}`
+      .toLowerCase()
+      .includes(companySearch.toLowerCase())
+  );
+
+  const filteredBranches = branches.filter((b) =>
+    `${b.name} ${b.location || ""} ${b.managerName || ""}`
+      .toLowerCase()
+      .includes(branchSearch.toLowerCase())
+  );
+
+  const activeCategories =
+    selectedBranch?.categories?.filter((c) => !c.deletedAt) || [];
+  const filteredCategories = activeCategories.filter((c) =>
+    `${c.name} ${c.description || ""}`
+      .toLowerCase()
+      .includes(categorySearch.toLowerCase())
+  );
+
+  const activeProducts =
+    selectedCategory?.subcategories?.filter((s) => !s.deletedAt) || [];
+  const filteredProducts = activeProducts.filter((s) =>
+    `${s.name} ${s.description || ""}`
+      .toLowerCase()
+      .includes(productSearch.toLowerCase())
+  );
+
+  const kpiCards = [
+    {
+      label: "Total Companies",
+      value: companies.length,
+      sub: selectedCompany ? `${selectedCompany.name} selected` : "Select a company",
+      icon: <Building2 size={20} style={{ color: "#2563eb" }} />,
+      iconBg: "#eff6ff",
+    },
+    {
+      label: "Total Branches",
+      value: selectedCompany ? branches.length : "—",
+      sub: selectedBranch ? `${selectedBranch.name} selected` : "Select a branch",
+      icon: <GitBranch size={20} style={{ color: "#16a34a" }} />,
+      iconBg: "#f0fdf4",
+    },
+    {
+      label: "Total Categories",
+      value: selectedBranch ? activeCategories.length : "—",
+      sub: selectedCategory ? `${selectedCategory.name} selected` : "Select a category",
+      icon: <Tag size={20} style={{ color: "#d97706" }} />,
+      iconBg: "#fffbeb",
+    },
+    {
+      label: "Total Products",
+      value: selectedCategory ? activeProducts.length : "—",
+      sub: selectedCategory ? `In ${selectedCategory.name}` : "Select a category",
+      icon: <Package size={20} style={{ color: "#0284c7" }} />,
+      iconBg: "#f0f9ff",
+    },
+  ];
+
   return (
-    <div className='container-fluid py-4'>
-      {/* Notifications */}
-      <div className='position-fixed top-0 end-0 p-3' style={{ zIndex: 1050 }}>
-        {notifications.map((notification) => (
-          <div
-            key={notification.id}
-            className={`alert alert-${notification.type} alert-dismissible fade show shadow-sm`}
-            role='alert'>
-            {notification.message}
-            <button
-              type='button'
-              className='btn-close'
-              onClick={() =>
-                setNotifications((prev) =>
-                  prev.filter((n) => n.id !== notification.id)
-                )
-              }></button>
+    <div className="d-flex flex-column gap-3">
+      {/* Page Title & Breadcrumbs */}
+      <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+        <div>
+          <h1 className="h4 fw-bold text-navy mb-1">Billing Dashboard</h1>
+          <nav aria-label="breadcrumb">
+            <ol className="breadcrumb mb-0 small">
+              <li className="breadcrumb-item">
+                <button
+                  type="button"
+                  className="btn btn-link p-0 text-decoration-none small"
+                  onClick={() => setMobileLevel("companies")}
+                >
+                  Companies
+                </button>
+              </li>
+              {selectedCompany && (
+                <li className="breadcrumb-item">
+                  <button
+                    type="button"
+                    className="btn btn-link p-0 text-decoration-none small"
+                    onClick={() => setMobileLevel("branches")}
+                  >
+                    {selectedCompany.name}
+                  </button>
+                </li>
+              )}
+              {selectedBranch && (
+                <li className="breadcrumb-item">
+                  <button
+                    type="button"
+                    className="btn btn-link p-0 text-decoration-none small"
+                    onClick={() => setMobileLevel("categories")}
+                  >
+                    {selectedBranch.name}
+                  </button>
+                </li>
+              )}
+              {selectedCategory && (
+                <li className="breadcrumb-item active" aria-current="page">
+                  {selectedCategory.name}
+                </li>
+              )}
+            </ol>
+          </nav>
+        </div>
+
+        {/* Mobile Back Button */}
+        {mobileLevel !== "companies" && (
+          <div className="d-md-none">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleMobileBack}
+              icon={<ChevronLeft size={16} />}
+            >
+              Back
+            </Button>
           </div>
-        ))}
+        )}
       </div>
 
-      <div className='row g-4'>
-        {/* Companies Column */}
-        <div className='col-lg-3'>
-          <div className='card border-0 shadow-sm h-100'>
-            <div className='card-body'>
-              <div className='d-flex justify-content-between align-items-center mb-4'>
-                <h2 className='h3 fw-bold mb-0 text-primary'>Companies</h2>
-                <button
-                  onClick={() => openCompanyModal()}
-                  className='btn btn-primary fw-bold d-flex align-items-center'
-                  disabled={isLoading}>
-                  <i className='bi bi-plus-lg me-1'></i> Add
-                </button>
-              </div>
+      {/* Top KPI Row */}
+      <div className="row g-3">
+        <div className="col-6 col-lg-3">
+          <StatCard
+            title="Total Companies"
+            value={companies.length}
+            subtitle={selectedCompany ? `${selectedCompany.name} selected` : "Select a company"}
+            icon={<Building2 size={20} />}
+            tone="blue"
+          />
+        </div>
+        <div className="col-6 col-lg-3">
+          <StatCard
+            title="Total Branches"
+            value={selectedCompany ? branches.length : "—"}
+            subtitle={selectedBranch ? `${selectedBranch.name} selected` : "Select a branch"}
+            icon={<GitBranch size={20} />}
+            tone="green"
+          />
+        </div>
+        <div className="col-6 col-lg-3">
+          <StatCard
+            title="Total Categories"
+            value={selectedBranch ? activeCategories.length : "—"}
+            subtitle={selectedCategory ? `${selectedCategory.name} selected` : "Select a category"}
+            icon={<Tag size={20} />}
+            tone="amber"
+          />
+        </div>
+        <div className="col-6 col-lg-3">
+          <StatCard
+            title="Total Products"
+            value={selectedCategory ? activeProducts.length : "—"}
+            subtitle={selectedCategory ? `In ${selectedCategory.name}` : "Select a category"}
+            icon={<Package size={20} />}
+            tone="cyan"
+          />
+        </div>
+      </div>
 
-              {companies.length === 0 ? (
-                <div className='text-center py-5'>
-                  <i className='bi bi-building display-4 text-muted mb-3'></i>
-                  <p className='text-muted'>No companies found</p>
-                </div>
-              ) : (
-                <div className='overflow-auto' style={{ maxHeight: "600px" }}>
-                  {companies.map((company) => (
+      {/* 4-Level Explorer: Desktop 4-col, Tablet 2-col, Mobile 1-level drill-down */}
+      <div className="row g-3">
+        {/* Companies Column */}
+        <div
+          className={`col-12 col-md-6 col-lg-3 ${
+            mobileLevel !== "companies" ? "d-none d-md-block" : ""
+          }`}
+        >
+          <Card
+            title="Companies"
+            actions={
+              <Button
+                size="sm"
+                variant="accent"
+                onClick={() => openCompanyModal()}
+                disabled={isLoading}
+                icon={<Plus size={15} />}
+              >
+                Add
+              </Button>
+            }
+            className="h-100"
+          >
+            <div className="input-group input-group-sm mb-3">
+              <span className="input-group-text bg-white">
+                <Search size={14} className="text-muted" />
+              </span>
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Search companies..."
+                value={companySearch}
+                onChange={(e) => setCompanySearch(e.target.value)}
+              />
+            </div>
+
+            {isLoading && companies.length === 0 ? (
+              <div className="text-center py-5">
+                <div className="spinner-border spinner-border-sm text-navy" />
+              </div>
+            ) : filteredCompanies.length === 0 ? (
+              <EmptyState
+                icon={<Building2 size={28} className="text-muted" />}
+                title="No companies found"
+                description={companySearch ? "Try another search term" : "Add your first company"}
+              />
+            ) : (
+              <div className="d-flex flex-column gap-2 overflow-auto" style={{ maxHeight: "520px" }}>
+                {filteredCompanies.map((company) => {
+                  const isSelected = selectedCompany?._id === company._id;
+                  return (
                     <div
                       key={company._id}
-                      className={`card mb-2 cursor-pointer ${
-                        selectedCompany?._id === company._id
-                          ? "border-primary bg-primary bg-opacity-10"
-                          : "border-light"
+                      className={`ui-card ui-card-selectable p-3 ${
+                        isSelected ? "ui-card-selected" : ""
                       }`}
-                      onClick={() => setSelectedCompany(company)}>
-                      <div className='card-body p-3'>
-                        <div className='d-flex justify-content-between align-items-start'>
-                          <div>
-                            <h6 className='fw-bold mb-1'>{company.name}</h6>
-                            <small className='text-muted'>
-                              {company.ownerName}
-                            </small>
-                            <div className='mt-2'>
-                              <small className='text-muted d-block'>
-                                <i className='bi bi-envelope me-1'></i>{" "}
-                                {company.email}
-                              </small>
-                              <small className='text-muted d-block'>
-                                <i className='bi bi-telephone me-1'></i>{" "}
-                                {company.phone}
-                              </small>
+                      onClick={() => handleSelectCompany(company)}
+                    >
+                      <div className="d-flex justify-content-between align-items-start gap-2">
+                        <div className="min-w-0">
+                          <div className="fw-bold text-navy text-truncate">{company.name}</div>
+                          {company.ownerName && (
+                            <div className="small text-muted text-truncate">{company.ownerName}</div>
+                          )}
+                          {company.email && (
+                            <div className="small text-muted d-flex align-items-center gap-1 mt-1 text-truncate">
+                              <Mail size={12} /> <span className="text-truncate">{company.email}</span>
                             </div>
-                          </div>
-                          <div className='btn-group'>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openCompanyModal(company);
-                              }}
-                              className='btn btn-sm btn-outline-primary'>
-                              <i className='bi bi-pencil'>Edit</i>
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                deleteCompany(company._id);
-                              }}
-                              className='btn btn-sm btn-outline-danger'>
-                              <i className='bi bi-trash'>Delete</i>
-                            </button>
-                          </div>
+                          )}
+                          {company.phone && (
+                            <div className="small text-muted d-flex align-items-center gap-1">
+                              <Phone size={12} /> <span>{company.phone}</span>
+                            </div>
+                          )}
                         </div>
-                        {selectedCompany?._id === company._id && (
-                          <div className='mt-2 pt-2 border-top'>
-                            <small className='d-block'>
-                              <strong>GST:</strong> {company.gstNumber || "N/A"}
-                            </small>
-                            <small className='d-block'>
-                              <strong>Address:</strong>{" "}
-                              {company.address || "N/A"}
-                            </small>
-                          </div>
-                        )}
+                        <ActionMenu
+                          ariaLabel={`Actions for ${company.name}`}
+                          items={[
+                            {
+                              label: "Edit",
+                              icon: <Pencil size={14} />,
+                              onClick: () => openCompanyModal(company),
+                            },
+                            {
+                              label: "Delete",
+                              icon: <Trash2 size={14} />,
+                              danger: true,
+                              onClick: () => confirmDeleteCompany(company),
+                            },
+                          ]}
+                        />
                       </div>
+                      {isSelected && (
+                        <div className="mt-2 pt-2 border-top small text-muted">
+                          <div><strong>GST:</strong> {company.gstNumber || "N/A"}</div>
+                          {company.address && <div><strong>Address:</strong> {company.address}</div>}
+                        </div>
+                      )}
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+                  );
+                })}
+              </div>
+            )}
+          </Card>
         </div>
 
         {/* Branches Column */}
-        <div className='col-lg-3'>
-          <div className='card border-0 shadow-sm h-100'>
-            <div className='card-body'>
-              <div className='d-flex justify-content-between align-items-center mb-4'>
-                <h2 className='h3 fw-bold mb-0 text-primary'>
-                  {selectedCompany
-                    ? `${selectedCompany.name} Branches`
-                    : "Branches"}
-                </h2>
-                {selectedCompany && (
-                  <button
-                    onClick={() => openBranchModal()}
-                    className='btn btn-success fw-bold d-flex align-items-center'
-                    disabled={isLoading}>
-                    <i className='bi bi-plus-lg me-1'></i> Add
-                  </button>
-                )}
-              </div>
+        <div
+          className={`col-12 col-md-6 col-lg-3 ${
+            mobileLevel !== "branches" ? "d-none d-md-block" : ""
+          }`}
+        >
+          <Card
+            title={selectedCompany ? `${selectedCompany.name} Branches` : "Branches"}
+            actions={
+              selectedCompany && (
+                <Button
+                  size="sm"
+                  variant="accent"
+                  onClick={() => openBranchModal()}
+                  disabled={isLoading}
+                  icon={<Plus size={15} />}
+                >
+                  Add
+                </Button>
+              )
+            }
+            className="h-100"
+          >
+            {!selectedCompany ? (
+              <EmptyState
+                icon={<GitBranch size={28} className="text-muted" />}
+                title="Select a company"
+                description="Choose a company to view its branches"
+              />
+            ) : (
+              <>
+                <div className="input-group input-group-sm mb-3">
+                  <span className="input-group-text bg-white">
+                    <Search size={14} className="text-muted" />
+                  </span>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Search branches..."
+                    value={branchSearch}
+                    onChange={(e) => setBranchSearch(e.target.value)}
+                  />
+                </div>
 
-              {!selectedCompany ? (
-                <div className='text-center py-5'>
-                  <i className='bi bi-shop display-4 text-muted mb-3'></i>
-                  <p className='text-muted'>
-                    Select a company to view branches
-                  </p>
-                </div>
-              ) : branches.length === 0 ? (
-                <div className='text-center py-5'>
-                  <i className='bi bi-shop display-4 text-muted mb-3'></i>
-                  <p className='text-muted mb-4'>No branches found</p>
-                  <button
-                    onClick={() => openBranchModal()}
-                    className='btn btn-outline-success'>
-                    <i className='bi bi-plus-lg me-1'></i> Add Branch
-                  </button>
-                </div>
-              ) : (
-                <div className='overflow-auto' style={{ maxHeight: "600px" }}>
-                  {branches.map((branch) => (
-                    <div
-                      key={branch._id}
-                      className={`card mb-2 cursor-pointer ${
-                        selectedBranch?._id === branch._id
-                          ? "border-success bg-success bg-opacity-10"
-                          : "border-light"
-                      }`}
-                      onClick={() => {
-                        setSelectedBranch(branch);
-                        setSelectedCategory(null);
-                        setSelectedSubcategory(null);
-                      }}>
-                      <div className='card-body p-3'>
-                        <div className='d-flex justify-content-between align-items-start'>
-                          <div>
-                            <h6 className='fw-bold mb-1'>{branch.name}</h6>
-                            <small className='text-muted'>
-                              {branch.location}
-                            </small>
-                            {branch.isDefault && (
-                              <div>
-                                <small className='text-success'>
-                                  <i className='bi bi-check-circle me-1'></i>
-                                  Default
-                                </small>
-                              </div>
-                            )}
+                {filteredBranches.length === 0 ? (
+                  <EmptyState
+                    icon={<GitBranch size={28} className="text-muted" />}
+                    title="No branches found"
+                    action={
+                      <Button size="sm" onClick={() => openBranchModal()} icon={<Plus size={15} />}>
+                        Add Branch
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <div className="d-flex flex-column gap-2 overflow-auto" style={{ maxHeight: "520px" }}>
+                    {filteredBranches.map((branch) => {
+                      const isSelected = selectedBranch?._id === branch._id;
+                      const catCount =
+                        branch.categories?.filter((c) => !c.deletedAt).length || 0;
+                      return (
+                        <div
+                          key={branch._id}
+                          className={`ui-card ui-card-selectable p-3 ${
+                            isSelected ? "ui-card-selected" : ""
+                          }`}
+                          onClick={() => handleSelectBranch(branch)}
+                        >
+                          <div className="d-flex justify-content-between align-items-start gap-2">
+                            <div className="min-w-0">
+                              <div className="fw-bold text-navy text-truncate">{branch.name}</div>
+                              {branch.location && (
+                                <div className="small text-muted text-truncate">{branch.location}</div>
+                              )}
+                              {branch.isDefault && (
+                                <div className="mt-1">
+                                  <Badge variant="paid">Default</Badge>
+                                </div>
+                              )}
+                            </div>
+                            <ActionMenu
+                              ariaLabel={`Actions for ${branch.name}`}
+                              items={[
+                                {
+                                  label: "Edit",
+                                  icon: <Pencil size={14} />,
+                                  onClick: () => openBranchModal(branch),
+                                },
+                                {
+                                  label: "Delete",
+                                  icon: <Trash2 size={14} />,
+                                  danger: true,
+                                  onClick: () => confirmDeleteBranch(branch),
+                                },
+                              ]}
+                            />
                           </div>
-                          <div className='btn-group'>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openBranchModal(branch);
-                              }}
-                              className='btn btn-sm btn-outline-primary'>
-                              <i className='bi bi-pencil'>Edit</i>
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                deleteBranch(branch._id);
-                              }}
-                              className='btn btn-sm btn-outline-danger'>
-                              <i className='bi bi-trash'>Delete</i>
-                            </button>
-                          </div>
+                          {isSelected && (
+                            <div className="mt-2 pt-2 border-top small text-muted">
+                              <div><strong>Manager:</strong> {branch.managerName || "N/A"}</div>
+                              <div><strong>Categories:</strong> {catCount}</div>
+                            </div>
+                          )}
                         </div>
-                        {selectedBranch?._id === branch._id && (
-                          <div className='mt-2 pt-2 border-top'>
-                            <small className='d-block'>
-                              <strong>Manager:</strong>{" "}
-                              {branch.managerName || "N/A"}
-                            </small>
-                            <small className='d-block'>
-                              <strong>Categories:</strong>{" "}
-                              {branch.categories?.filter((c) => !c.deletedAt)
-                                .length || 0}
-                            </small>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </Card>
         </div>
 
         {/* Categories Column */}
-        {selectedBranch && (
-          <div className='col-lg-3'>
-            <div className='card border-0 shadow-sm h-100'>
-              <div className='card-body'>
-                <div className='d-flex justify-content-between align-items-center mb-4'>
-                  <h2 className='h3 fw-bold mb-0 text-primary'>
-                    {selectedBranch
-                      ? `${selectedBranch.name} Categories`
-                      : "Categories"}
-                  </h2>
-                  {selectedBranch && (
-                    <div className='btn-group'>
-                      <button
-                        onClick={() => openCategoryModal()}
-                        className='btn btn-warning fw-bold d-flex align-items-center'
-                        disabled={isLoading}>
-                        <i className='bi bi-plus-lg me-1'></i> Add
-                      </button>
-                      {/* <button
-                        onClick={() => openImportModal("category")}
-                        className='btn btn-secondary fw-bold d-flex align-items-center'
-                        disabled={isLoading}>
-                        <i className='bi bi-upload me-1'></i> Import
-                      </button> */}
-                    </div>
-                  )}
+        <div
+          className={`col-12 col-md-6 col-lg-3 ${
+            mobileLevel !== "categories" ? "d-none d-md-block" : ""
+          }`}
+        >
+          <Card
+            title={selectedBranch ? `${selectedBranch.name} Categories` : "Categories"}
+            actions={
+              selectedBranch && (
+                <Button
+                  size="sm"
+                  variant="accent"
+                  onClick={() => openCategoryModal()}
+                  disabled={isLoading}
+                  icon={<Plus size={15} />}
+                >
+                  Add
+                </Button>
+              )
+            }
+            className="h-100"
+          >
+            {!selectedBranch ? (
+              <EmptyState
+                icon={<Tag size={28} className="text-muted" />}
+                title="Select a branch"
+                description="Choose a branch to view categories"
+              />
+            ) : (
+              <>
+                <div className="input-group input-group-sm mb-3">
+                  <span className="input-group-text bg-white">
+                    <Search size={14} className="text-muted" />
+                  </span>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Search categories..."
+                    value={categorySearch}
+                    onChange={(e) => setCategorySearch(e.target.value)}
+                  />
                 </div>
 
-                {!selectedBranch ? (
-                  <div className='text-center py-5'>
-                    <i className='bi bi-tags display-4 text-muted mb-3'></i>
-                    <p className='text-muted'>
-                      Select a branch to view categories
-                    </p>
-                  </div>
-                ) : !selectedBranch.categories ||
-                  selectedBranch.categories.filter((c) => !c.deletedAt)
-                    .length === 0 ? (
-                  <div className='text-center py-5'>
-                    <i className='bi bi-tags display-4 text-muted mb-3'></i>
-                    <p className='text-muted mb-4'>No categories found</p>
-                    <button
-                      onClick={() => openCategoryModal()}
-                      className='btn btn-outline-warning'>
-                      <i className='bi bi-plus-lg me-1'></i> Add Category
-                    </button>
-                  </div>
+                {filteredCategories.length === 0 ? (
+                  <EmptyState
+                    icon={<Tag size={28} className="text-muted" />}
+                    title="No categories found"
+                    action={
+                      <Button size="sm" onClick={() => openCategoryModal()} icon={<Plus size={15} />}>
+                        Add Category
+                      </Button>
+                    }
+                  />
                 ) : (
-                  <div className='overflow-auto' style={{ maxHeight: "600px" }}>
-                    {selectedBranch.categories
-                      .filter((category) => !category.deletedAt)
-                      .map((category) => (
+                  <div className="d-flex flex-column gap-2 overflow-auto" style={{ maxHeight: "520px" }}>
+                    {filteredCategories.map((category) => {
+                      const isSelected = selectedCategory?._id === category._id;
+                      const prodCount =
+                        category.subcategories?.filter((s) => !s.deletedAt).length || 0;
+                      return (
                         <div
                           key={category._id}
-                          className={`card mb-2 cursor-pointer ${
-                            selectedCategory?._id === category._id
-                              ? "border-warning bg-warning bg-opacity-10"
-                              : "border-light"
+                          className={`ui-card ui-card-selectable p-3 ${
+                            isSelected ? "ui-card-selected" : ""
                           }`}
-                          onClick={() => {
-                            setSelectedCategory(category);
-                            setSelectedSubcategory(null);
-                          }}>
-                          <div className='card-body p-3'>
-                            <div className='d-flex justify-content-between align-items-start'>
-                              <div>
-                                <h6 className='fw-bold mb-1'>
-                                  {category.name}
-                                </h6>
-                                {category.description && (
-                                  <small className='text-muted'>
-                                    {category.description}
-                                  </small>
-                                )}
-                                <div>
-                                  <small className='text-info'>
-                                    {category.subcategories
-                                      ? category.subcategories.filter(
-                                          (s) => !s.deletedAt
-                                        ).length
-                                      : 0}{" "}
-                                    Product
-                                  </small>
-                                </div>
-                              </div>
-                              <div className='btn-group'>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openCategoryModal(category);
-                                  }}
-                                  className='btn btn-sm btn-outline-primary'>
-                                  <i className='bi bi-pencil'>Edit</i>
-                                </button>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    deleteCategory(category._id);
-                                  }}
-                                  className='btn btn-sm btn-outline-danger'>
-                                  <i className='bi bi-trash'>Delete</i>
-                                </button>
+                          onClick={() => handleSelectCategory(category)}
+                        >
+                          <div className="d-flex justify-content-between align-items-start gap-2">
+                            <div className="min-w-0">
+                              <div className="fw-bold text-navy text-truncate">{category.name}</div>
+                              {category.description && (
+                                <div className="small text-muted text-truncate">{category.description}</div>
+                              )}
+                              <div className="small text-primary mt-1">
+                                {prodCount} {prodCount === 1 ? "Product" : "Products"}
                               </div>
                             </div>
-                            {selectedCategory?._id === category._id && (
-                              <div className='mt-2 pt-2 border-top'>
-                                <small className='d-block'>
-                                  <strong>Created:</strong>{" "}
-                                  {new Date(
-                                    category.createdAt
-                                  ).toLocaleDateString()}
-                                </small>
-                                {category.updatedAt && (
-                                  <small className='d-block'>
-                                    <strong>Updated:</strong>{" "}
-                                    {new Date(
-                                      category.updatedAt
-                                    ).toLocaleDateString()}
-                                  </small>
-                                )}
-                              </div>
-                            )}
+                            <ActionMenu
+                              ariaLabel={`Actions for ${category.name}`}
+                              items={[
+                                {
+                                  label: "Edit",
+                                  icon: <Pencil size={14} />,
+                                  onClick: () => openCategoryModal(category),
+                                },
+                                {
+                                  label: "Delete",
+                                  icon: <Trash2 size={14} />,
+                                  danger: true,
+                                  onClick: () => confirmDeleteCategory(category),
+                                },
+                              ]}
+                            />
                           </div>
                         </div>
-                      ))}
+                      );
+                    })}
                   </div>
                 )}
-              </div>
-            </div>
-          </div>
-        )}
+              </>
+            )}
+          </Card>
+        </div>
 
-        {/* Subcategories Column */}
-        {selectedCategory && (
-          <div className='col-lg-3'>
-            <div className='card border-0 shadow-sm h-100'>
-              <div className='card-body'>
-                <div className='d-flex justify-content-between align-items-center mb-4'>
-                  <h2 className='h3 fw-bold mb-0 text-info'>
-                    {selectedCategory
-                      ? `${selectedCategory.name} Product`
-                      : "Product"}
-                  </h2>
-                  {selectedCategory && (
-                    <div className='btn-group'>
-                      <button
-                        onClick={() => openSubcategoryModal()}
-                        className='btn btn-info fw-bold d-flex align-items-center'
-                        disabled={isLoading}>
-                        <i className='bi bi-plus-lg me-1'></i> Add
-                      </button>
-                      {/* <button
-                        onClick={() => openImportModal("subcategory")}
-                        className='btn btn-secondary fw-bold d-flex align-items-center'
-                        disabled={isLoading}>
-                        <i className='bi bi-upload me-1'></i> Import
-                      </button> */}
-                    </div>
-                  )}
+        {/* Products Column */}
+        <div
+          className={`col-12 col-md-6 col-lg-3 ${
+            mobileLevel !== "products" ? "d-none d-md-block" : ""
+          }`}
+        >
+          <Card
+            title={selectedCategory ? `${selectedCategory.name} Products` : "Products"}
+            actions={
+              selectedCategory && (
+                <Button
+                  size="sm"
+                  variant="accent"
+                  onClick={() => openSubcategoryModal()}
+                  disabled={isLoading}
+                  icon={<Plus size={15} />}
+                >
+                  Add
+                </Button>
+              )
+            }
+            className="h-100"
+          >
+            {!selectedCategory ? (
+              <EmptyState
+                icon={<Package size={28} className="text-muted" />}
+                title="Select a category"
+                description="Choose a category to view products"
+              />
+            ) : (
+              <>
+                <div className="input-group input-group-sm mb-3">
+                  <span className="input-group-text bg-white">
+                    <Search size={14} className="text-muted" />
+                  </span>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="Search products..."
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                  />
                 </div>
 
-                {!selectedCategory ? (
-                  <div className='text-center py-5'>
-                    <i className='bi bi-bookmark display-4 text-muted mb-3'></i>
-                    <p className='text-muted'>
-                      Select a category to view Product
-                    </p>
-                  </div>
-                ) : !selectedCategory.subcategories ||
-                  selectedCategory.subcategories.filter((s) => !s.deletedAt)
-                    .length === 0 ? (
-                  <div className='text-center py-5'>
-                    <i className='bi bi-bookmark display-4 text-muted mb-3'></i>
-                    <p className='text-muted mb-4'>No Product found</p>
-                    <button
-                      onClick={() => openSubcategoryModal()}
-                      className='btn btn-outline-info'>
-                      <i className='bi bi-plus-lg me-1'></i> Add Product
-                    </button>
-                  </div>
+                {filteredProducts.length === 0 ? (
+                  <EmptyState
+                    icon={<Package size={28} className="text-muted" />}
+                    title="No products found"
+                    action={
+                      <Button size="sm" onClick={() => openSubcategoryModal()} icon={<Plus size={15} />}>
+                        Add Product
+                      </Button>
+                    }
+                  />
                 ) : (
-                  <div className='overflow-auto' style={{ maxHeight: "600px" }}>
-                    {selectedCategory.subcategories
-                      .filter((subcategory) => !subcategory.deletedAt)
-                      .map((subcategory) => (
+                  <div className="d-flex flex-column gap-2 overflow-auto" style={{ maxHeight: "520px" }}>
+                    {filteredProducts.map((subcategory) => {
+                      const isSelected = selectedSubcategory?._id === subcategory._id;
+                      return (
                         <div
                           key={subcategory._id}
-                          className={`card mb-2 cursor-pointer ${
-                            selectedSubcategory?._id === subcategory._id
-                              ? "border-info bg-info bg-opacity-10"
-                              : "border-light"
+                          className={`ui-card ui-card-selectable p-3 ${
+                            isSelected ? "ui-card-selected" : ""
                           }`}
-                          onClick={() => setSelectedSubcategory(subcategory)}>
-                          <div className='card-body p-3'>
-                            <div className='d-flex justify-content-between align-items-start'>
-                              <div>
-                                <h6 className='fw-bold mb-1'>
-                                  {subcategory.name}
-                                </h6>
-                                {subcategory.description && (
-                                  <small className='text-muted'>
-                                    {subcategory.description}
-                                  </small>
-                                )}
-                                <div className='mt-2'>
-                                  <small className='text-success d-block'>
-                                    <strong>Price:</strong> ₹{subcategory.price}
-                                  </small>
-                                  {subcategory.discount > 0 && (
-                                    <small className='text-danger d-block'>
-                                      <strong>Discount:</strong>{" "}
-                                      {subcategory.discount}%
-                                    </small>
-                                  )}
-                                  <small className='text-primary d-block'>
-                                    <strong>Final Price:</strong> ₹
-                                    {calculateFinalPrice(
-                                      subcategory.price,
-                                      subcategory.discount,
-                                      subcategory.gst
-                                    )}
-                                  </small>
+                          onClick={() => setSelectedSubcategory(subcategory)}
+                        >
+                          <div className="d-flex justify-content-between align-items-start gap-2">
+                            <div className="min-w-0">
+                              <div className="fw-bold text-navy text-truncate">{subcategory.name}</div>
+                              {subcategory.description && (
+                                <div className="small text-muted text-truncate">
+                                  {subcategory.description}
                                 </div>
-                              </div>
-                              <div className='btn-group'>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    openSubcategoryModal(subcategory);
-                                  }}
-                                  className='btn btn-sm btn-outline-primary'>
-                                  <i className='bi bi-pencil'>Edit</i>
-                                </button>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    deleteSubcategory(subcategory._id);
-                                  }}
-                                  className='btn btn-sm btn-outline-danger'>
-                                  <i className='bi bi-trash'>Delete</i>
-                                </button>
+                              )}
+                              <div className="small mt-1">
+                                <span className="fw-semibold text-navy">
+                                  ₹{calculateFinalPrice(subcategory.price, subcategory.discount, subcategory.gst)}
+                                </span>
+                                <span className="text-muted ms-2">
+                                  (Base ₹{subcategory.price} · GST {subcategory.gst || 0}%)
+                                </span>
                               </div>
                             </div>
-                            {selectedSubcategory?._id === subcategory._id && (
-                              <div className='mt-2 pt-2 border-top'>
-                                <small className='d-block'>
-                                  <strong>GST:</strong> {subcategory.gst || 0}%
-                                </small>
-                                <small className='d-block'>
-                                  <strong>Created:</strong>{" "}
-                                  {new Date(
-                                    subcategory.createdAt
-                                  ).toLocaleDateString()}
-                                </small>
-                                {subcategory.updatedAt && (
-                                  <small className='d-block'>
-                                    <strong>Updated:</strong>{" "}
-                                    {new Date(
-                                      subcategory.updatedAt
-                                    ).toLocaleDateString()}
-                                  </small>
-                                )}
-                              </div>
-                            )}
+                            <ActionMenu
+                              ariaLabel={`Actions for ${subcategory.name}`}
+                              items={[
+                                {
+                                  label: "Edit",
+                                  icon: <Pencil size={14} />,
+                                  onClick: () => openSubcategoryModal(subcategory),
+                                },
+                                {
+                                  label: "Delete",
+                                  icon: <Trash2 size={14} />,
+                                  danger: true,
+                                  onClick: () => confirmDeleteSubcategory(subcategory),
+                                },
+                              ]}
+                            />
                           </div>
                         </div>
-                      ))}
+                      );
+                    })}
                   </div>
                 )}
-              </div>
+              </>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      {/* Detailed Company & Branch Overview + Quick Actions */}
+      {selectedCompany && (
+        <div className="d-flex flex-column gap-3 mt-1">
+          <h2 className="h5 fw-bold text-navy mb-0">Detailed Company &amp; Branch Overview</h2>
+          <div className="row g-3">
+            <div className="col-12 col-lg-6">
+              <Card title={`Company Details — ${selectedCompany.name}`} className="h-100">
+                <div className="row g-2 small">
+                  <div className="col-sm-6">
+                    <div className="mb-1"><strong>Name:</strong> {selectedCompany.name}</div>
+                    <div className="mb-1"><strong>Owner:</strong> {selectedCompany.ownerName || "N/A"}</div>
+                    <div className="mb-1"><strong>GST:</strong> {selectedCompany.gstNumber || "N/A"}</div>
+                  </div>
+                  <div className="col-sm-6">
+                    <div className="mb-1"><strong>Email:</strong> {selectedCompany.email || "N/A"}</div>
+                    <div className="mb-1"><strong>Phone:</strong> {selectedCompany.phone || "N/A"}</div>
+                    <div className="mb-1"><strong>Address:</strong> {selectedCompany.address || "N/A"}</div>
+                  </div>
+                </div>
+              </Card>
+            </div>
+
+            <div className="col-12 col-lg-6">
+              <Card
+                title={selectedBranch ? `Branch Details — ${selectedBranch.name}` : "Branch Details"}
+                className="h-100"
+              >
+                {selectedBranch ? (
+                  <div className="row g-2 small">
+                    <div className="col-sm-6">
+                      <div className="mb-1"><strong>Name:</strong> {selectedBranch.name}</div>
+                      <div className="mb-1"><strong>Manager:</strong> {selectedBranch.managerName || "N/A"}</div>
+                      <div className="mb-1"><strong>Location:</strong> {selectedBranch.location || "N/A"}</div>
+                    </div>
+                    <div className="col-sm-6">
+                      <div className="mb-1"><strong>Categories:</strong> {activeCategories.length}</div>
+                      <div className="mb-1"><strong>Clients:</strong> {companyClients.length}</div>
+                      <div className="mb-1">
+                        <strong>Status:</strong>{" "}
+                        <Badge variant="active">{selectedBranch.isDefault ? "Default" : "Active"}</Badge>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="small text-muted">Select a branch above to view branch details.</div>
+                )}
+              </Card>
             </div>
           </div>
-        )}
 
-        {/* Overview Section */}
-
-        {/* Overview Section */}
-        <div className='col-12 mt-4'>
-          <div className='card border-0 shadow-sm hover-scale'>
-            <div className='card-body'>
-              <h2 className='h3 fw-bold mb-4'>Company Overview</h2>
-              <div className='row g-4'>
-                {/* Total Companies Card */}
-                <div className='col-md-3'>
-                  <div className='card bg-primary bg-opacity-10 border-primary border-opacity-25 h-100 hover-lift transition-all'>
-                    <div className='card-body text-center py-4'>
-                      <i className='bi bi-buildings display-5 text-primary mb-3'></i>
-                      <h3 className='h5 text-primary'>Total Companies</h3>
-                      <p className='display-6 fw-bold text-primary'>
-                        {companies.length}
-                      </p>
-                      <small className='text-muted'>
-                        {selectedCompany
-                          ? `${selectedCompany.name} selected`
-                          : "No company selected"}
-                      </small>
-                    </div>
+          <div className="row g-3">
+            <div className="col-12 col-md-4">
+              <Card title="Clients" className="h-100">
+                <div className="d-flex align-items-center justify-content-between">
+                  <div>
+                    <div className="h4 fw-bold text-navy mb-0">{companyClients.length}</div>
+                    <div className="small text-muted">Registered in {selectedCompany.name}</div>
                   </div>
+                  <Link
+                    to={`/companies/${selectedCompany._id}/clients`}
+                    className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1"
+                  >
+                    <Users size={15} />
+                    <span>Manage Clients</span>
+                  </Link>
                 </div>
+              </Card>
+            </div>
 
-                {/* Total Branches Card */}
-                <div className='col-md-3'>
-                  <div className='card bg-success bg-opacity-10 border-success border-opacity-25 h-100 hover-lift transition-all'>
-                    <div className='card-body text-center py-4'>
-                      <i className='bi bi-shop display-5 text-success mb-3'></i>
-                      <h3 className='h5 text-success'>Total Branches</h3>
-                      <p className='display-6 fw-bold text-success'>
-                        {selectedCompany ? branches.length : "—"}
-                      </p>
-                      <small className='text-muted'>
-                        {selectedBranch
-                          ? `${selectedBranch.name} selected`
-                          : "No branch selected"}
-                      </small>
-                    </div>
+            <div className="col-12 col-md-4">
+              <Card title="Invoices" className="h-100">
+                {selectedBranch ? (
+                  <div className="d-flex flex-wrap gap-2">
+                    <Link
+                      to={`/companies/${selectedCompany._id}/branches/${selectedBranch._id}/invoices`}
+                      className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1"
+                    >
+                      <FileText size={15} />
+                      <span>View Invoices</span>
+                    </Link>
+                    <Link
+                      to={`/companies/${selectedCompany._id}/branches/${selectedBranch._id}/invoices/new`}
+                      className="btn btn-accent btn-sm d-inline-flex align-items-center gap-1"
+                    >
+                      <PlusCircle size={15} />
+                      <span>Create Invoice</span>
+                    </Link>
                   </div>
-                </div>
+                ) : (
+                  <div className="small text-muted">Select a branch to manage invoices</div>
+                )}
+              </Card>
+            </div>
 
-                {/* Total Categories Card */}
-                <div className='col-md-3'>
-                  <div className='card bg-warning bg-opacity-10 border-warning border-opacity-25 h-100 hover-lift transition-all'>
-                    <div className='card-body text-center py-4'>
-                      <i className='bi bi-tags display-5 text-warning mb-3'></i>
-                      <h3 className='h5 text-warning'>Total Categories</h3>
-                      <p className='display-6 fw-bold text-warning'>
-                        {selectedBranch
-                          ? selectedBranch.categories
-                            ? selectedBranch.categories.filter(
-                                (c) => !c.deletedAt
-                              ).length
-                            : 0
+            <div className="col-12 col-md-4">
+              <Card title="Branch Performance" className="h-100">
+                {selectedBranch ? (
+                  <div className="d-flex align-items-center justify-content-between">
+                    <div>
+                      <div className="h4 fw-bold text-navy mb-0">
+                        {reportData
+                          ? `₹${(reportData.summary?.totalRevenue || 0).toLocaleString("en-IN")}`
                           : "—"}
-                      </p>
-                      <small className='text-muted'>
-                        {selectedCategory
-                          ? `${selectedCategory.name} selected`
-                          : "No category selected"}
-                      </small>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Total Subcategories Card */}
-                <div className='col-md-3'>
-                  <div className='card bg-info bg-opacity-10 border-info border-opacity-25 h-100 hover-lift transition-all'>
-                    <div className='card-body text-center py-4'>
-                      <i className='bi bi-bookmark display-5 text-info mb-3'></i>
-                      <h3 className='h5 text-info'>Total Product</h3>
-                      <p className='display-6 fw-bold text-info'>
-                        {selectedCategory
-                          ? selectedCategory.subcategories
-                            ? selectedCategory.subcategories.filter(
-                                (s) => !s.deletedAt
-                              ).length
-                            : 0
-                          : "—"}
-                      </p>
-                      <small className='text-muted'>
-                        {selectedCategory ? "In selected category" : "—"}
-                      </small>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Detailed Overview */}
-              {selectedCompany && (
-                <div className='mt-4'>
-                  <h3 className='h4 fw-bold mb-3'>Detailed Overview</h3>
-                  <div className='row'>
-                    <div className='col-md-6'>
-                      <div className='card mb-3 hover-lift transition-all'>
-                        <div className='card-header bg-primary text-white'>
-                          <h4 className='h5 mb-0'>Company Details</h4>
-                        </div>
-                        <div className='card-body'>
-                          <div className='row'>
-                            <div className='col-md-6'>
-                              <p>
-                                <strong>Name:</strong> {selectedCompany.name}
-                              </p>
-                              <p>
-                                <strong>Owner:</strong>{" "}
-                                {selectedCompany.ownerName}
-                              </p>
-                              <p>
-                                <strong>GST:</strong>{" "}
-                                {selectedCompany.gstNumber || "N/A"}
-                              </p>
-                            </div>
-                            <div className='col-md-6'>
-                              <p>
-                                <strong>Email:</strong>{" "}
-                                {selectedCompany.email || "N/A"}
-                              </p>
-                              <p>
-                                <strong>Phone:</strong>{" "}
-                                {selectedCompany.phone || "N/A"}
-                              </p>
-                              <p>
-                                <strong>Branches:</strong> {branches.length}
-                              </p>
-                            </div>
-                          </div>
-                          {selectedCompany.address && (
-                            <p className='mt-2'>
-                              <strong>Address:</strong>{" "}
-                              {selectedCompany.address}
-                            </p>
-                          )}
-                        </div>
                       </div>
+                      <div className="small text-muted">{selectedBranch.name} revenue</div>
                     </div>
-                    {selectedBranch && (
-                      <div className='col-md-6'>
-                        <div className='card mb-3 hover-lift transition-all'>
-                          <div className='card-header bg-success text-white'>
-                            <h4 className='h5 mb-0'>Branch Details</h4>
-                          </div>
-                          <div className='card-body'>
-                            <div className='row'>
-                              <div className='col-md-6'>
-                                <p>
-                                  <strong>Name:</strong> {selectedBranch.name}
-                                </p>
-                                <p>
-                                  <strong>Location:</strong>{" "}
-                                  {selectedBranch.location}
-                                </p>
-                                <p>
-                                  <strong>Status:</strong>{" "}
-                                  {selectedBranch.isDefault
-                                    ? "Default"
-                                    : "Regular"}
-                                </p>
-                              </div>
-                              <div className='col-md-6'>
-                                <p>
-                                  <strong>Manager:</strong>{" "}
-                                  {selectedBranch.managerName || "N/A"}
-                                </p>
-                                <p>
-                                  <strong>Categories:</strong>{" "}
-                                  {selectedBranch.categories?.filter(
-                                    (c) => !c.deletedAt
-                                  ).length || 0}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                    {selectedCategory && (
-                      <div className='col-md-6'>
-                        <div className='card mb-3 hover-lift transition-all'>
-                          <div className='card-header bg-warning text-white'>
-                            <h4 className='h5 mb-0'>Category Details</h4>
-                          </div>
-                          <div className='card-body'>
-                            <div className='row'>
-                              <div className='col-md-6'>
-                                <p>
-                                  <strong>Name:</strong> {selectedCategory.name}
-                                </p>
-                                <p>
-                                  <strong>Product:</strong>{" "}
-                                  {selectedCategory.subcategories?.filter(
-                                    (s) => !s.deletedAt
-                                  ).length || 0}
-                                </p>
-                              </div>
-                              <div className='col-md-6'>
-                                <p>
-                                  <strong>Created:</strong>{" "}
-                                  {new Date(
-                                    selectedCategory.createdAt
-                                  ).toLocaleDateString()}
-                                </p>
-                                {selectedCategory.updatedAt && (
-                                  <p>
-                                    <strong>Updated:</strong>{" "}
-                                    {new Date(
-                                      selectedCategory.updatedAt
-                                    ).toLocaleDateString()}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                            {selectedCategory.description && (
-                              <p className='mt-2'>
-                                <strong>Description:</strong>{" "}
-                                {selectedCategory.description}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                    <Link
+                      to={`/companies/${selectedCompany._id}/branches/${selectedBranch._id}/report`}
+                      className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1"
+                    >
+                      <BarChart3 size={15} />
+                      <span>View Report</span>
+                    </Link>
                   </div>
-                </div>
-              )}
+                ) : (
+                  <div className="small text-muted">Select a branch to view performance</div>
+                )}
+              </Card>
             </div>
           </div>
         </div>
-
-        {/* Company Modal */}
-        {isCompanyModalOpen && (
-          <div
-            className='modal fade show d-block'
-            style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
-            <div className='modal-dialog modal-dialog-centered'>
-              <div className='modal-content border-0 shadow-lg'>
-                <div className='modal-header bg-primary text-white'>
-                  <h5 className='modal-title'>
-                    {isEditing ? "Edit Company" : "Add Company"}
-                  </h5>
-                  <button
-                    type='button'
-                    className='btn-close btn-close-white'
-                    onClick={() => setIsCompanyModalOpen(false)}></button>
-                </div>
-                <form onSubmit={handleCompanySubmit}>
-                  <div className='modal-body'>
-                    <div className='mb-3'>
-                      <label className='form-label'>Company Name</label>
-                      <input
-                        type='text'
-                        className='form-control'
-                        name='name'
-                        value={formData.name}
-                        onChange={handleInputChange}
-                        required
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>GST Number</label>
-                      <input
-                        type='text'
-                        className='form-control'
-                        name='gstNumber'
-                        value={formData.gstNumber}
-                        onChange={handleInputChange}
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Address</label>
-                      <textarea
-                        className='form-control'
-                        name='address'
-                        value={formData.address}
-                        onChange={handleInputChange}
-                        rows='3'></textarea>
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Owner Name</label>
-                      <input
-                        type='text'
-                        className='form-control'
-                        name='ownerName'
-                        value={formData.ownerName}
-                        onChange={handleInputChange}
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Phone</label>
-                      <input
-                        type='tel'
-                        className='form-control'
-                        name='phone'
-                        value={formData.phone}
-                        onChange={handleInputChange}
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Email</label>
-                      <input
-                        type='email'
-                        className='form-control'
-                        name='email'
-                        value={formData.email}
-                        onChange={handleInputChange}
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Background Photo</label>
-                      <input
-                        type='file'
-                        className='form-control'
-                        accept='image/*'
-                        onChange={handleFileChange}
-                      />
-                    </div>
-                  </div>
-                  <div className='modal-footer border-top-0'>
-                    <button
-                      type='button'
-                      className='btn btn-outline-secondary hover-grow'
-                      onClick={() => setIsCompanyModalOpen(false)}
-                      disabled={isLoading}>
-                      Cancel
-                    </button>
-                    <button
-                      type='submit'
-                      className='btn btn-primary hover-grow'
-                      disabled={isLoading}>
-                      {isLoading ? (
-                        <span
-                          className='spinner-border spinner-border-sm me-1'
-                          role='status'
-                          aria-hidden='true'></span>
-                      ) : isEditing ? (
-                        "Update"
-                      ) : (
-                        "Create"
-                      )}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Branch Modal */}
-        {isBranchModalOpen && (
-          <div
-            className='modal fade show d-block'
-            style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
-            <div className='modal-dialog modal-dialog-centered'>
-              <div className='modal-content border-0 shadow-lg'>
-                <div className='modal-header bg-success text-white'>
-                  <h5 className='modal-title'>
-                    {isEditing ? "Edit Branch" : "Add Branch"}
-                  </h5>
-                  <button
-                    type='button'
-                    className='btn-close btn-close-white'
-                    onClick={() => setIsBranchModalOpen(false)}></button>
-                </div>
-                <form onSubmit={handleBranchSubmit}>
-                  <div className='modal-body'>
-                    <div className='mb-3'>
-                      <label className='form-label'>Branch Name</label>
-                      <input
-                        type='text'
-                        className='form-control'
-                        name='name'
-                        value={branchFormData.name}
-                        onChange={handleBranchInputChange}
-                        required
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Location</label>
-                      <input
-                        type='text'
-                        className='form-control'
-                        name='location'
-                        value={branchFormData.location}
-                        onChange={handleBranchInputChange}
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Manager Name</label>
-                      <input
-                        type='text'
-                        className='form-control'
-                        name='managerName'
-                        value={branchFormData.managerName}
-                        onChange={handleBranchInputChange}
-                      />
-                    </div>
-                    <div className='mb-3 form-check form-switch'>
-                      <input
-                        type='checkbox'
-                        className='form-check-input'
-                        name='isDefault'
-                        checked={branchFormData.isDefault}
-                        onChange={handleBranchInputChange}
-                        role='switch'
-                      />
-                      <label className='form-check-label'>
-                        Set as Default Branch
-                      </label>
-                    </div>
-                  </div>
-                  <div className='modal-footer border-top-0'>
-                    <button
-                      type='button'
-                      className='btn btn-outline-secondary hover-grow'
-                      onClick={() => setIsBranchModalOpen(false)}
-                      disabled={isLoading}>
-                      Cancel
-                    </button>
-                    <button
-                      type='submit'
-                      className='btn btn-success hover-grow'
-                      disabled={isLoading}>
-                      {isLoading ? (
-                        <span
-                          className='spinner-border spinner-border-sm me-1'
-                          role='status'
-                          aria-hidden='true'></span>
-                      ) : isEditing ? (
-                        "Update"
-                      ) : (
-                        "Create"
-                      )}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Category Modal */}
-        {isCategoryModalOpen && (
-          <div
-            className='modal fade show d-block'
-            style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
-            <div className='modal-dialog modal-dialog-centered'>
-              <div className='modal-content border-0 shadow-lg'>
-                <div className='modal-header bg-warning text-white'>
-                  <h5 className='modal-title'>
-                    {isEditing ? "Edit Category" : "Add Category"}
-                  </h5>
-                  <button
-                    type='button'
-                    className='btn-close btn-close-white'
-                    onClick={() => setIsCategoryModalOpen(false)}></button>
-                </div>
-                <form onSubmit={handleCategorySubmit}>
-                  <div className='modal-body'>
-                    <div className='mb-3'>
-                      <label className='form-label'>Category Name</label>
-                      <input
-                        type='text'
-                        className='form-control'
-                        name='name'
-                        value={categoryFormData.name}
-                        onChange={handleCategoryInputChange}
-                        required
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Description</label>
-                      <textarea
-                        className='form-control'
-                        name='description'
-                        value={categoryFormData.description}
-                        onChange={handleCategoryInputChange}
-                        rows='3'></textarea>
-                    </div>
-                  </div>
-                  <div className='modal-footer border-top-0'>
-                    <button
-                      type='button'
-                      className='btn btn-outline-secondary hover-grow'
-                      onClick={() => setIsCategoryModalOpen(false)}
-                      disabled={isLoading}>
-                      Cancel
-                    </button>
-                    <button
-                      type='submit'
-                      className='btn btn-warning hover-grow'
-                      disabled={isLoading}>
-                      {isLoading ? (
-                        <span
-                          className='spinner-border spinner-border-sm me-1'
-                          role='status'
-                          aria-hidden='true'></span>
-                      ) : isEditing ? (
-                        "Update"
-                      ) : (
-                        "Create"
-                      )}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Subcategory Modal */}
-        {isSubcategoryModalOpen && (
-          <div
-            className='modal fade show d-block'
-            style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
-            <div className='modal-dialog modal-dialog-centered'>
-              <div className='modal-content border-0 shadow-lg'>
-                <div className='modal-header bg-info text-white'>
-                  <h5 className='modal-title'>
-                    {isEditing ? "Edit Product" : "Add Product"}
-                  </h5>
-                  <button
-                    type='button'
-                    className='btn-close btn-close-white'
-                    onClick={() => setIsSubcategoryModalOpen(false)}></button>
-                </div>
-                <form onSubmit={handleSubcategorySubmit}>
-                  <div className='modal-body'>
-                    <div className='mb-3'>
-                      <label className='form-label'>Product Name</label>
-                      <input
-                        type='text'
-                        className='form-control'
-                        name='name'
-                        value={subcategoryFormData.name}
-                        onChange={handleSubcategoryInputChange}
-                        required
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Description</label>
-                      <textarea
-                        className='form-control'
-                        name='description'
-                        value={subcategoryFormData.description}
-                        onChange={handleSubcategoryInputChange}
-                        rows='3'></textarea>
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Price</label>
-                      <input
-                        type='number'
-                        className='form-control'
-                        name='price'
-                        value={subcategoryFormData.price || ""}
-                        onChange={handleSubcategoryInputChange}
-                        step='0.01'
-                        min='0'
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>Discount (%)</label>
-                      <input
-                        type='number'
-                        className='form-control'
-                        name='discount'
-                        value={subcategoryFormData.discount || 0}
-                        onChange={handleSubcategoryInputChange}
-                        step='1'
-                        min='0'
-                        max='100'
-                      />
-                    </div>
-                    <div className='mb-3'>
-                      <label className='form-label'>GST (%)</label>
-                      <input
-                        type='number'
-                        className='form-control'
-                        name='gst'
-                        value={subcategoryFormData.gst || 0}
-                        onChange={handleSubcategoryInputChange}
-                        step='1'
-                        min='0'
-                        max='100'
-                      />
-                    </div>
-                  </div>
-                  <div className='modal-footer border-top-0'>
-                    <button
-                      type='button'
-                      className='btn btn-outline-secondary hover-grow'
-                      onClick={() => setIsSubcategoryModalOpen(false)}
-                      disabled={isLoading}>
-                      Cancel
-                    </button>
-                    <button
-                      type='submit'
-                      className='btn btn-info hover-grow'
-                      disabled={isLoading}>
-                      {isLoading ? (
-                        <span
-                          className='spinner-border spinner-border-sm me-1'
-                          role='status'
-                          aria-hidden='true'></span>
-                      ) : isEditing ? (
-                        "Update"
-                      ) : (
-                        "Create"
-                      )}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Clients Card */}
-        <div className='col-md-3'>
-          <div className='card bg-secondary bg-opacity-10 border-secondary border-opacity-25 h-100 hover-lift transition-all'>
-            <div className='card-body text-center py-4'>
-              <i className='bi bi-people display-5 text-secondary mb-3'></i>
-              <h3 className='h5 text-secondary'>Total Clients</h3>
-              <p className='display-6 fw-bold text-secondary'>
-                {selectedCompany ? companyClients.length || "—" : "—"}
-              </p>
-              {selectedCompany && (
-                <Link
-                  to={`/companies/${selectedCompany._id}/clients`}
-                  className='btn btn-sm btn-outline-secondary mt-2'>
-                  Manage Clients
-                </Link>
-              )}
-            </div>
-          </div>
-        </div>
-{/* Invoice Reports Card */}{/* Invoice Reports Card */}
-  
-<div className='col-md-3'>
-  <div className='card bg-secondary bg-opacity-10 border-secondary border-opacity-25 h-100 hover-lift transition-all'>
-    <div className='card-body text-center py-4'>
-      <i className='bi bi-receipt display-5 text-secondary mb-3'></i>
-      <h3 className='h5 text-secondary'>Invoice Reports</h3>
-      <p className='display-6 fw-bold text-secondary'>
-        {selectedCompany ? "View" : "—"}
-      </p>
-      {selectedCompany && selectedBranch && (
-        <>
-          <Link
-            to={`/companies/${selectedCompany._id}/branches/${selectedBranch._id}/invoices`}
-            className='btn btn-sm btn-outline-secondary mt-2 me-1'>
-            View Invoices
-          </Link>
-          <Link
-            to={`/companies/${selectedCompany._id}/branches/${selectedBranch._id}/invoices/new`}
-            className='btn btn-sm btn-outline-primary mt-2'>
-            Create Invoice
-          </Link>
-        </>
       )}
-    </div>
-  </div>
-</div>
 
-
- <div className='col-md-3'>
-  <div className='card bg-info bg-opacity-10 border-info border-opacity-25 h-100 hover-lift transition-all'>
-    <div className='card-body text-center py-4'>
-      <i className='bi bi-bar-chart-line display-5 text-info mb-3'></i>
-      <h3 className='h5 text-info'>Branch Performance</h3>
-      <p className='display-6 fw-bold text-info'>
-        {reportData ? `₹${reportData.revenueSummary?.[0]?.revenue?.toLocaleString('en-IN') || '0'}` : '—'}
-      </p>
-      {selectedCompany && selectedBranch && (
-        <Link
-          to={`/companies/${selectedCompany._id}/branches/${selectedBranch._id}/report`}
-          className='btn btn-sm btn-outline-info mt-2'>
-          View Report
-        </Link>
-      )}
-    </div>
-  </div>
-</div>
-
-
-  {/* <div className="col-md-3">
-    <div className="card bg-primary bg-opacity-10 border-primary border-opacity-25 h-100 hover-lift transition-all">
-      <div className="card-body text-center py-4">
-        <i className="bi bi-file-earmark-text display-5 text-primary mb-3"></i>
-        <h3 className="h5 text-primary">Invoice Report</h3>
-        <p className="display-6 fw-bold text-primary">
-          {reportData?.summary?.totalAmount !== undefined
-            ? `₹${reportData.summary.totalAmount.toLocaleString('en-IN')}`
-            : '—'}
-        </p>
-        {selectedCompany && (
-          <Link
-            to={`/companies/${selectedCompany._id}/invoice-report`}
-            className="btn btn-sm btn-outline-primary mt-2"
-          >
-            View Report
-          </Link>
-        )}
-      </div>
-    </div>
-  </div> */}
-
-
-
-
-
-
-        {/* Loading Overlay */}
-        {isLoading && (
-          <div
-            className='position-fixed top-0 start-0 w-100 h-100 d-flex justify-content-center align-items-center'
-            style={{ backgroundColor: "rgba(255,255,255,0.8)", zIndex: 1060 }}>
-            <div
-              className='spinner-grow text-primary'
-              role='status'
-              style={{ width: "3rem", height: "3rem" }}>
-              <span className='visually-hidden'>Loading...</span>
+      {/* Company Modal */}
+      <Modal
+        show={isCompanyModalOpen}
+        onClose={() => setIsCompanyModalOpen(false)}
+        title={isEditing ? "Edit Company" : "Add Company"}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setIsCompanyModalOpen(false)} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button type="submit" form="company-form" variant="primary" loading={isSubmitting}>
+              {isEditing ? "Update Company" : "Create Company"}
+            </Button>
+          </>
+        }
+      >
+        <form id="company-form" onSubmit={handleCompanySubmit} noValidate>
+          <FormInput
+            label="Company Name"
+            name="name"
+            value={formData.name}
+            onChange={handleInputChange}
+            error={formErrors.name}
+            required
+          />
+          <FormInput
+            label="GST Number"
+            name="gstNumber"
+            value={formData.gstNumber}
+            onChange={handleInputChange}
+          />
+          <FormInput
+            label="Owner Name"
+            name="ownerName"
+            value={formData.ownerName}
+            onChange={handleInputChange}
+          />
+          <div className="row g-2">
+            <div className="col-sm-6">
+              <FormInput
+                label="Phone"
+                name="phone"
+                type="tel"
+                value={formData.phone}
+                onChange={handleInputChange}
+              />
+            </div>
+            <div className="col-sm-6">
+              <FormInput
+                label="Email"
+                name="email"
+                type="email"
+                value={formData.email}
+                onChange={handleInputChange}
+              />
             </div>
           </div>
-        )}
-      </div>
+          <FormInput
+            label="Address"
+            name="address"
+            as="textarea"
+            rows={2}
+            value={formData.address}
+            onChange={handleInputChange}
+          />
+          <div className="mb-2">
+            <label className="form-label fw-medium small text-dark">Background Photo</label>
+            <input
+              type="file"
+              className="form-control"
+              accept="image/*"
+              onChange={(e) =>
+                setFormData((prev) => ({ ...prev, backgroundPhoto: e.target.files[0] }))
+              }
+            />
+          </div>
+        </form>
+      </Modal>
+
+      {/* Branch Modal */}
+      <Modal
+        show={isBranchModalOpen}
+        onClose={() => setIsBranchModalOpen(false)}
+        title={isEditing ? "Edit Branch" : "Add Branch"}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setIsBranchModalOpen(false)} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button type="submit" form="branch-form" variant="primary" loading={isSubmitting}>
+              {isEditing ? "Update Branch" : "Create Branch"}
+            </Button>
+          </>
+        }
+      >
+        <form id="branch-form" onSubmit={handleBranchSubmit} noValidate>
+          <FormInput
+            label="Branch Name"
+            name="name"
+            value={branchFormData.name}
+            onChange={handleBranchInputChange}
+            error={formErrors.name}
+            required
+          />
+          <FormInput
+            label="Location"
+            name="location"
+            value={branchFormData.location}
+            onChange={handleBranchInputChange}
+          />
+          <FormInput
+            label="Manager Name"
+            name="managerName"
+            value={branchFormData.managerName}
+            onChange={handleBranchInputChange}
+          />
+          <div className="form-check form-switch">
+            <input
+              type="checkbox"
+              id="branch-default-switch"
+              className="form-check-input"
+              name="isDefault"
+              checked={branchFormData.isDefault}
+              onChange={handleBranchInputChange}
+            />
+            <label htmlFor="branch-default-switch" className="form-check-label">
+              Set as Default Branch
+            </label>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Category Modal */}
+      <Modal
+        show={isCategoryModalOpen}
+        onClose={() => setIsCategoryModalOpen(false)}
+        title={isEditing ? "Edit Category" : "Add Category"}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setIsCategoryModalOpen(false)} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button type="submit" form="category-form" variant="primary" loading={isSubmitting}>
+              {isEditing ? "Update Category" : "Create Category"}
+            </Button>
+          </>
+        }
+      >
+        <form id="category-form" onSubmit={handleCategorySubmit} noValidate>
+          <FormInput
+            label="Category Name"
+            name="name"
+            value={categoryFormData.name}
+            onChange={handleCategoryInputChange}
+            error={formErrors.name}
+            required
+          />
+          <FormInput
+            label="Description"
+            name="description"
+            as="textarea"
+            rows={3}
+            value={categoryFormData.description}
+            onChange={handleCategoryInputChange}
+          />
+        </form>
+      </Modal>
+
+      {/* Product (Subcategory) Modal */}
+      <Modal
+        show={isSubcategoryModalOpen}
+        onClose={() => setIsSubcategoryModalOpen(false)}
+        title={isEditing ? "Edit Product" : "Add Product"}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setIsSubcategoryModalOpen(false)} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button type="submit" form="product-form" variant="primary" loading={isSubmitting}>
+              {isEditing ? "Update Product" : "Create Product"}
+            </Button>
+          </>
+        }
+      >
+        <form id="product-form" onSubmit={handleSubcategorySubmit} noValidate>
+          <FormInput
+            label="Product Name"
+            name="name"
+            value={subcategoryFormData.name}
+            onChange={handleSubcategoryInputChange}
+            error={formErrors.name}
+            required
+          />
+          <FormInput
+            label="Description"
+            name="description"
+            as="textarea"
+            rows={2}
+            value={subcategoryFormData.description}
+            onChange={handleSubcategoryInputChange}
+          />
+          <FormInput
+            label="Price (₹)"
+            name="price"
+            type="number"
+            min="0"
+            step="0.01"
+            value={subcategoryFormData.price}
+            onChange={handleSubcategoryInputChange}
+          />
+          <div className="row g-2">
+            <div className="col-6">
+              <FormInput
+                label="Discount (%)"
+                name="discount"
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value={subcategoryFormData.discount}
+                onChange={handleSubcategoryInputChange}
+              />
+            </div>
+            <div className="col-6">
+              <FormInput
+                label="GST (%)"
+                name="gst"
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value={subcategoryFormData.gst}
+                onChange={handleSubcategoryInputChange}
+              />
+            </div>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmModal
+        show={confirmState.show}
+        onClose={closeConfirm}
+        onConfirm={confirmState.onConfirm}
+        title={confirmState.title}
+        message={confirmState.message}
+        loading={isSubmitting}
+      />
     </div>
   );
 };
 
 export default Companies;
-
-// Outside the component (or move this just above the return statement inside the component)
-function calculateFinalPrice(price, discount, gst) {
-  const priceNum = parseFloat(price) || 0;
-  const discountNum = parseFloat(discount) || 0;
-  const gstNum = parseFloat(gst) || 0;
-
-  const discountedPrice = priceNum - (priceNum * discountNum) / 100;
-  const finalPrice = discountedPrice + (discountedPrice * gstNum) / 100;
-
-  return finalPrice.toFixed(2);
-}

@@ -1,79 +1,76 @@
 import React, { useState, useEffect } from 'react';
-import Modal from 'react-bootstrap/Modal';
-import Button from 'react-bootstrap/Button';
-import Form from 'react-bootstrap/Form';
+import { Modal, Button, FormInput } from '../components/ui';
 
 const CategoryModal = ({ isOpen, onClose, onSubmit, category, isLoading }) => {
   const [formData, setFormData] = useState({
     name: '',
     description: '',
   });
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (category) {
       setFormData({
-        name: category.name,
+        name: category.name || '',
         description: category.description || '',
       });
     } else {
-      setFormData({
-        name: '',
-        description: '',
-      });
+      setFormData({ name: '', description: '' });
     }
-  }, [category]);
+    setError('');
+  }, [category, isOpen]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (name === 'name' && error) setError('');
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (!formData.name.trim()) {
+      setError('Category name is required');
+      return;
+    }
     onSubmit(formData);
   };
 
   return (
-    <Modal show={isOpen} onHide={onClose}>
-      <Modal.Header closeButton>
-        <Modal.Title>{category ? 'Edit Category' : 'Add New Category'}</Modal.Title>
-      </Modal.Header>
-      <Form onSubmit={handleSubmit}>
-        <Modal.Body>
-          <Form.Group className="mb-3">
-            <Form.Label>Category Name</Form.Label>
-            <Form.Control
-              type="text"
-              name="name"
-              value={formData.name}
-              onChange={handleChange}
-              required
-            />
-          </Form.Group>
-
-          <Form.Group className="mb-3">
-            <Form.Label>Description</Form.Label>
-            <Form.Control
-              as="textarea"
-              rows={3}
-              name="description"
-              value={formData.description}
-              onChange={handleChange}
-            />
-          </Form.Group>
-        </Modal.Body>
-        <Modal.Footer>
+    <Modal
+      show={isOpen}
+      onClose={onClose}
+      title={category ? 'Edit Category' : 'Add Category'}
+      footer={
+        <>
           <Button variant="secondary" onClick={onClose} disabled={isLoading}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" disabled={isLoading}>
-            {isLoading ? 'Saving...' : 'Save Changes'}
+          <Button type="submit" form="category-modal-form" variant="primary" loading={isLoading}>
+            {category ? 'Update Category' : 'Create Category'}
           </Button>
-        </Modal.Footer>
-      </Form>
+        </>
+      }
+    >
+      <form id="category-modal-form" onSubmit={handleSubmit} noValidate>
+        <FormInput
+          label="Category Name"
+          name="name"
+          value={formData.name}
+          onChange={handleChange}
+          placeholder="e.g. Dairy Products"
+          error={error}
+          required
+        />
+        <FormInput
+          label="Description"
+          name="description"
+          as="textarea"
+          rows={3}
+          value={formData.description}
+          onChange={handleChange}
+          placeholder="Optional category description"
+        />
+      </form>
     </Modal>
   );
 };

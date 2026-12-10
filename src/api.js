@@ -16,5 +16,13 @@ const API = axios.create({
   withCredentials: true, // Important if you're using cookies or auth
 });
 
+API.interceptors.request.use((config) => {
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 export default API;
 

@@ -1,146 +1,197 @@
-import React, { useState, useEffect, useRef } from 'react';
-import '../App.css';
+import React, { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Briefcase,
+  Search,
+  LogOut,
+  LayoutDashboard,
+  Building2,
+  Users,
+  FileText,
+  BarChart3,
+  User,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
 const Header = () => {
-  const [isAnimating, setIsAnimating] = useState(true); // Set to true by default
-  const [glowColor, setGlowColor] = useState('#4287f5');
-  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
-  const headerRef = useRef(null);
-  
-  const colors = ['#4287f5', '#42f5b3', '#f542a1', '#f5d442', '#ff00ff', '#00ffff'];
-  const [colorIndex, setColorIndex] = useState(0);
-  
-  const fullText = 'Billing Management System';
-  
-  const handleMouseMove = (e) => {
-    if (headerRef.current) {
-      const { left, top, width, height } = headerRef.current.getBoundingClientRect();
-      const x = (e.clientX - left) / width - 0.5;
-      const y = (e.clientY - top) / height - 0.5;
-      setMousePosition({ x, y });
-    }
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
   };
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setColorIndex((prevIndex) => (prevIndex + 1) % colors.length);
-      setGlowColor(colors[colorIndex]);
-    }, 1500);
-    
-    return () => clearInterval(interval);
-  }, [isAnimating, colorIndex, colors]);
-
-  const headerStyle = {
-    backgroundColor: '#0f2480',
-    boxShadow: `0 0 25px ${glowColor}, 0 10px 30px rgba(0,0,0,0.5)`,
-    transition: 'all 0.3s ease-out',
-    borderRadius: '15px',
-    transform: `
-      perspective(1000px)
-      rotateX(${mousePosition.y * 15}deg)
-      rotateY(${mousePosition.x * 15}deg)
-      scale(${1 + Math.abs(mousePosition.x) * 0.05})
-    `,
-    transformStyle: 'preserve-3d',
-    position: 'relative',
-    overflow: 'hidden',
-    margin: '5px 20px',
-    width: 'calc(100% - 3rem)',
+  const handleSearch = (e) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
+    navigate(`/companies?q=${encodeURIComponent(q)}`);
   };
 
-  const titleStyle = {
-    color: 'white',
-    margin: "10px 0",
-    textAlign: 'center',
-    fontFamily: '"Segoe UI", Arial, sans-serif',
-    fontWeight: 700,
-    letterSpacing: '2px',
-    position: 'relative',
-    display: 'block',
-    textShadow: `
-      0 0 15px ${glowColor},
-      0 0 20px ${glowColor},
-      0 0 30px ${glowColor},
-      0 5px 0 rgba(0,0,0,0.3),
-      0 10px 10px rgba(0,0,0,0.2)
-    `,
-    transition: 'all 0.5s ease-out',
-    transform: `
-      translateZ(30px)
-      rotateX(${mousePosition.y * -5}deg)
-      rotateY(${mousePosition.x * -5}deg)
-    `,
-    animation: isAnimating ? 'pulse 2s infinite alternate' : 'none',
-    width: '100%',
-  };
+  // Extract companyId / branchId from current URL if available
+  const companyMatch = location.pathname.match(/\/companies\/([^/]+)/);
+  const branchMatch = location.pathname.match(/\/branches\/([^/]+)/);
+  const activeCompanyId = companyMatch?.[1] || localStorage.getItem('activeCompanyId');
+  const activeBranchId = branchMatch?.[1] || localStorage.getItem('activeBranchId');
 
-  const particles = Array.from({ length: 20 }).map((_, i) => ({
-    id: i,
-    size: Math.random() * 5 + 2,
-    x: Math.random() * 100,
-    y: Math.random() * 100,
-    speed: Math.random() * 2 + 1,
-    delay: Math.random() * 5,
-    color: colors[Math.floor(Math.random() * colors.length)],
-  }));
+  const clientsPath = activeCompanyId ? `/companies/${activeCompanyId}/clients` : '/clients';
+  const invoicesPath =
+    activeCompanyId && activeBranchId
+      ? `/companies/${activeCompanyId}/branches/${activeBranchId}/invoices`
+      : '/invoices';
+  const reportsPath =
+    activeCompanyId && activeBranchId
+      ? `/companies/${activeCompanyId}/branches/${activeBranchId}/report`
+      : '/reports';
+
+  const navTabs = [
+    {
+      key: 'dashboard',
+      label: 'Dashboard',
+      to: '/dashboard',
+      icon: <LayoutDashboard size={16} />,
+      isActive: location.pathname === '/dashboard',
+    },
+    {
+      key: 'companies',
+      label: 'Companies',
+      to: '/companies',
+      icon: <Building2 size={16} />,
+      isActive: location.pathname === '/companies',
+    },
+    {
+      key: 'clients',
+      label: 'Clients',
+      to: clientsPath,
+      icon: <Users size={16} />,
+      isActive: location.pathname.includes('/clients'),
+    },
+    {
+      key: 'invoices',
+      label: 'Invoices',
+      to: invoicesPath,
+      icon: <FileText size={16} />,
+      isActive: location.pathname.includes('/invoices'),
+    },
+    {
+      key: 'reports',
+      label: 'Reports',
+      to: reportsPath,
+      icon: <BarChart3 size={16} />,
+      isActive: location.pathname.includes('/report'),
+    },
+  ];
 
   return (
-    <header 
-      ref={headerRef}
-      style={headerStyle}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={() => setMousePosition({ x: 0, y: 0 })}
-      className="funky-header"
-    >
-      {particles.map((particle) => (
-        <div 
-          key={particle.id}
-          className="particle"
-          style={{
-            position: 'absolute',
-            width: `${particle.size}px`,
-            height: `${particle.size}px`,
-            background: particle.color,
-            borderRadius: '50%',
-            left: `${particle.x}%`,
-            top: `${particle.y}%`,
-            opacity: 0.6,
-            animation: `float ${particle.speed}s ease-in-out ${particle.delay}s infinite alternate`,
-            transform: 'translateZ(10px)',
-          }}
-        />
-      ))}
-      
-      <div style={{ 
-        position: 'relative', 
-        zIndex: 2,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minHeight: '150px'
-      }}>
-        <h1 style={titleStyle}>{fullText}</h1>
-        <div 
-          className="subtitle"
-          style={{
-            color: 'rgba(255,255,255,0.8)',
-            textAlign: 'center',
-            textShadow: `0 0 5px ${glowColor}`,
-            transform: 'translateZ(20px)',
-            animation: 'fadeIn 2s both',
-            marginTop: '1rem',
-            width: '100%'
-          }}
-        >
+    <>
+      <header className="sticky-top no-print shadow-sm">
+        {/* Top Navy-to-Blue Gradient Bar */}
+        <div className="bg-navy-gradient px-3 py-2">
+          <div
+            className="d-flex align-items-center justify-content-between gap-2 flex-wrap"
+            style={{ maxWidth: '1440px', margin: '0 auto' }}
+          >
+            {/* App Name */}
+            <Link
+              to="/companies"
+              className="d-flex align-items-center gap-2 text-white text-decoration-none fw-bold touch-target"
+            >
+              <span
+                className="d-inline-flex align-items-center justify-content-center rounded-2"
+                style={{ width: 32, height: 32, backgroundColor: 'rgba(255,255,255,0.16)' }}
+              >
+                <Briefcase size={17} className="text-white" />
+              </span>
+              <span className="fs-6 text-truncate">Billing Management System</span>
+            </Link>
+
+            {/* Search */}
+            <form
+              onSubmit={handleSearch}
+              className="d-none d-lg-flex align-items-center flex-grow-1 mx-3"
+              style={{ maxWidth: '340px' }}
+            >
+              <div className="input-group input-group-sm">
+                <span
+                  className="input-group-text border-0 text-white-50"
+                  style={{ backgroundColor: 'rgba(255,255,255,0.14)' }}
+                >
+                  <Search size={14} />
+                </span>
+                <input
+                  type="search"
+                  className="form-control border-0 text-white"
+                  placeholder="Search companies..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  style={{
+                    backgroundColor: 'rgba(255,255,255,0.14)',
+                    color: '#fff',
+                  }}
+                />
+              </div>
+            </form>
+
+            {/* User & Logout */}
+            <div className="d-flex align-items-center gap-2 ms-auto">
+              <div
+                className="d-none d-sm-flex align-items-center gap-2 px-2 py-1 rounded-2 small"
+                style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}
+              >
+                <User size={15} />
+                <span className="text-truncate" style={{ maxWidth: '140px' }}>
+                  {user?.name || 'User'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="btn btn-light btn-sm d-inline-flex align-items-center gap-1 fw-medium touch-target"
+              >
+                <LogOut size={15} />
+                <span>Logout</span>
+              </button>
+            </div>
+          </div>
         </div>
-      </div>
-      
-      <div className="edge edge-top"></div>
-      <div className="edge edge-right"></div>
-      <div className="edge edge-bottom"></div>
-      <div className="edge edge-left"></div>
-    </header>
+
+        {/* Desktop & Tablet Sub-Navigation Tabs */}
+        <nav className="app-subnav d-none d-md-block px-3 py-2" aria-label="Primary navigation">
+          <div
+            className="d-flex align-items-center gap-2"
+            style={{ maxWidth: '1440px', margin: '0 auto' }}
+          >
+            {navTabs.map((tab) => (
+              <Link
+                key={tab.key}
+                to={tab.to}
+                className={`app-nav-tab ${tab.isActive ? 'active' : ''}`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </Link>
+            ))}
+          </div>
+        </nav>
+      </header>
+
+      {/* Mobile Fixed Bottom Navigation Bar */}
+      <nav className="app-mobile-bottombar d-md-none no-print" aria-label="Mobile navigation">
+        {navTabs.map((tab) => (
+          <Link
+            key={tab.key}
+            to={tab.to}
+            className={`app-mobile-tab ${tab.isActive ? 'active' : ''}`}
+          >
+            {tab.icon}
+            <span>{tab.label}</span>
+          </Link>
+        ))}
+      </nav>
+    </>
   );
 };
 
